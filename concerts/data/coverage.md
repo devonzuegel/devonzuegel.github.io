@@ -1,39 +1,39 @@
 # Concert source coverage
 
-Checked 2026-12-03T13:36:20.461Z. This is a partial catalog, not every concert in each metro.
+Checked 2026-12-04T19:47:47.128Z. This is a partial catalog, not every concert in each metro.
 
 | Metro | Source | Upcoming imported | Status | Notes |
 | --- | --- | ---: | --- | --- |
-| sf | [The Independent](https://www.theindependentsf.com/) | 100 | ok | Official calendar. Coverage limited to published listings. |
-| sf | [The Chapel](https://thechapelsf.com/music/) | 11 | ok | Official calendar. Coverage limited to published listings. |
+| sf | [The Independent](https://www.theindependentsf.com/) | 99 | ok | Official calendar. Coverage limited to published listings. |
+| sf | [The Chapel](https://thechapelsf.com/music/) | 12 | ok | Official calendar. Coverage limited to published listings. |
 | sf | [Rickshaw Stop](https://rickshawstop.com/) | 4 | error | Source returned HTTP 403. |
-| sf | [Cafe du Nord](https://cafedunord.com/) | 20 | error | Calendar returned no readable events; keeping previously retrieved listings. |
-| sf | [Bottom of the Hill](https://bottomofthehill.com/calendar.html) | 25 | ok | Official calendar. Coverage limited to published listings. |
-| nyc | [Bowery Ballroom](https://mercuryeastpresents.com/boweryballroom/) | 76 | ok | Official calendar. Coverage limited to published listings. |
+| sf | [Cafe du Nord](https://cafedunord.com/) | 19 | error | Calendar returned no readable events; keeping previously retrieved listings. |
+| sf | [Bottom of the Hill](https://bottomofthehill.com/calendar.html) | 24 | ok | Official calendar. Coverage limited to published listings. |
+| nyc | [Bowery Ballroom](https://mercuryeastpresents.com/boweryballroom/) | 75 | ok | Official calendar. Coverage limited to published listings. |
 | nyc | [Le Poisson Rouge](https://lpr.com/) | 9 | ok | Official calendar. Coverage limited to published listings. |
-| nyc | [Elsewhere](https://www.elsewhere.club/events) | 87 | ok | Official calendar. Coverage limited to published listings. |
+| nyc | [Elsewhere](https://www.elsewhere.club/events) | 83 | ok | Official calendar. Coverage limited to published listings. |
 | nyc | [Baby’s All Right](https://wl.seetickets.us/BabysAllRightBrooklyn) | 0 | empty | No upcoming concerts could be read from this calendar. |
 | nyc | [Brooklyn Made](https://brooklynmadepresents.com/) | 0 | error | fetch failed |
 | miami | [Miami Beach Bandshell](https://miamibeachbandshell.com/events/) | 26 | ok | Official calendar. Coverage limited to published listings. |
 | miami | [Revolution Live](https://www.jointherevolution.net/concerts/) | 25 | ok | Official calendar. Coverage limited to published listings. |
-| miami | [Culture Room](https://www.cultureroom.net/) | 15 | ok | Official calendar. Coverage limited to published listings. |
-| miami | [ZeyZey](https://calendar.zeyzeymiami.com/) | 57 | ok | Official calendar. Coverage limited to published listings. |
-| miami | [Lagniappe](https://www.lagniappehouse.com/music-schedule.html) | 6 | ok | Official calendar. Coverage limited to published listings. |
+| miami | [Culture Room](https://www.cultureroom.net/) | 14 | ok | Official calendar. Coverage limited to published listings. |
+| miami | [ZeyZey](https://calendar.zeyzeymiami.com/) | 58 | ok | Official calendar. Coverage limited to published listings. |
+| miami | [Lagniappe](https://www.lagniappehouse.com/music-schedule.html) | 5 | ok | Official calendar. Coverage limited to published listings. |
 | miami | [Respectable Street](https://respectablestreet.com/) | 0 | empty | No upcoming concerts could be read from this calendar. |
 | nyc | [Mercury Lounge](https://mercuryeastpresents.com/mercurylounge/) | 93 | ok | Official calendar. Coverage limited to published listings. |
-| sf | [Great American Music Hall](https://gamh.com/calendar/) | 73 | ok | Official calendar. Coverage limited to published listings. |
+| sf | [Great American Music Hall](https://gamh.com/calendar/) | 74 | ok | Official calendar. Coverage limited to published listings. |
 | sf | [The Fillmore](https://www.thefillmore.com/shows) | 34 | error | Source rate limit reached. |
 | sf | [The Warfield](https://www.thewarfieldtheatre.com/events) | 20 | ok | Additional source pages may exist. |
 | sf | [Audio](https://www.audiosf.com/events/) | 21 | ok | Official calendar. Coverage limited to published listings. |
-| sf | [Halcyon via 19hz](https://19hz.info/eventlisting_BayArea.php) | 19 | ok | Community-maintained 19hz calendar with original ticket links; coverage may be incomplete. |
+| sf | [Halcyon via 19hz](https://19hz.info/eventlisting_BayArea.php) | 18 | ok | Community-maintained 19hz calendar with original ticket links; coverage may be incomplete. |
 | sf | [Public Works](https://publicsf.com/) | 5 | ok | Official calendar. Coverage limited to published listings. |
-| sf | [F8](https://www.feightsf.com/new-events) | 5 | ok | Official calendar. Coverage limited to published listings. |
-| sf | [19hz Bay Area / Northern California](https://19hz.info/eventlisting_BayArea.php) | 351 | ok | Community calendar including DJ nights and dance parties. Secondary source; verify details with the ticket seller. |
+| sf | [F8](https://www.feightsf.com/new-events) | 4 | ok | Official calendar. Coverage limited to published listings. |
+| sf | [19hz Bay Area / Northern California](https://19hz.info/eventlisting_BayArea.php) | 411 | ok | Community calendar including DJ nights and dance parties. Secondary source; verify details with the ticket seller. |
 | sf | [Afrobeats Oakland](https://www.eventbrite.com/o/4507691499) | 2 | ok | Organizer-published Eventbrite calendar; visible upcoming listings refreshed automatically. |
 | sf | [The Faight Collective](https://www.eventbrite.com/o/75467307963) | 6 | ok | Organizer-published Eventbrite calendar; visible upcoming listings refreshed automatically. |
 | sf | [Partiful Explore · San Francisco](https://partiful.com/explore/sf) | 0 | empty | No upcoming concerts could be read from this calendar. |
-| miami | [19hz Miami / South Florida](https://19hz.info/eventlisting_Miami.php) | 220 | ok | Community calendar of South Florida DJ nights, club shows and dance parties across venues. Secondary source; verify details with the ticket seller. Coverage is not exhaustive. |
-| miami | [AIRE Miami](https://airemia.com/) | 10 | ok | Official published AIRE calendar, including DJ nights, lineups, doors times and ticket links. Formerly Boho Miami; coverage limited to announced events. |
+| miami | [19hz Miami / South Florida](https://19hz.info/eventlisting_Miami.php) | 262 | ok | Community calendar of South Florida DJ nights, club shows and dance parties across venues. Secondary source; verify details with the ticket seller. Coverage is not exhaustive. |
+| miami | [AIRE Miami](https://airemia.com/) | 9 | ok | Official published AIRE calendar, including DJ nights, lineups, doors times and ticket links. Formerly Boho Miami; coverage limited to announced events. |
 | sf | [Portola](https://www.portolamusicfestival.com/general-info/) | 0 | empty | Published festival dates are past; waiting for the next announcement. |
 | sf | [Hardly Strictly Bluegrass](https://hardlystrictlybluegrass.com/) | 0 | empty | Published festival dates are past; waiting for the next announcement. |
 | sf | [Outside Lands](https://sfoutsidelands.com/) | 1 | ok | Official calendar. Coverage limited to published listings. |
