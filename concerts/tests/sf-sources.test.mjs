@@ -46,3 +46,19 @@ test("Warfield reads show times, support and direct ticket links", () => {
   assert.equal(e.ticketUrl, "https://example.com/ticket");
   assert.equal(e.artists[1].name, "Rollo Doherty");
 });
+
+test("1015 Folsom reads dated official calendar rows and keeps unpublished times unknown", () => {
+  const club = { ...venue, name: "1015 Folsom", url: "https://1015.com/calendar/", parser: "1015-folsom" };
+  const html = `<article class="calendar-row">
+    <time datetime="2027-02-12">FRI FEB 12</time>
+    <h3><a class="calendar-event-link" href="/events/omar/">Omar + (SOLD OUT)</a></h3>
+    <div class="calendar-genres"><button>House</button></div>
+    <a class="calendar-ticket-action" href="https://example.com/tickets">Tickets</a>
+  </article>`;
+  const [event] = parseVenue(club, html);
+  assert.equal(event.date, "2027-02-12");
+  assert.equal(event.time, null);
+  assert.equal(event.status, "soldout");
+  assert.equal(event.ticketUrl, "https://example.com/tickets");
+  assert.equal(event.sources[0].url, "https://1015.com/events/omar/");
+});

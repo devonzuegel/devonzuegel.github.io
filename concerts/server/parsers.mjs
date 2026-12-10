@@ -287,6 +287,23 @@ export function parseVenue(venue, html, now = new Date(), { venues = [] } = {}) 
       }
       break;
     }
+    case "1015-folsom":
+      $("article.calendar-row").each((_, node) => {
+        const row = $(node);
+        const detail = row.find("a.calendar-event-link").first();
+        const date = row.find("time").attr("datetime");
+        if (!detail.attr("href") || !/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return;
+        const ticket = row.find(".calendar-ticket-action").first();
+        add({
+          title: clean(detail.text()),
+          date,
+          url: abs(detail.attr("href")),
+          ticketUrl: ticket.attr("href") ? abs(ticket.attr("href")) : undefined,
+          status: clean(detail.text() + " " + ticket.text()),
+          genres: row.find(".calendar-genres button").map((_, item) => clean($(item).text())).get(),
+        });
+      });
+      break;
     case "19hz-miami":
     case "19hz-bayarea":
     case "19hz-halcyon":
@@ -294,7 +311,7 @@ export function parseVenue(venue, html, now = new Date(), { venues = [] } = {}) 
         const cells = $(node).children("td"), listing = cells.eq(1);
         const location=clean(listing.text()).match(/@ (.+) \(([^()]+)\)\s*$/);
         if (!location || (venue.parser === '19hz-halcyon' && !/@ Halcyon \(San Francisco\)\s*$/i.test(clean(listing.text())))) return;
-        const known = venue.parser === "19hz-miami" && venues.find(v => v.metro === venue.metro && normalize(v.locality) === normalize(location[2]) && [v.name, ...(v.aliases || [])].some(name => normalize(name) === normalize(location[1])));
+        const known = venues.find(v => v.metro === venue.metro && normalize(v.locality) === normalize(location[2]) && [v.name, ...(v.aliases || [])].some(name => normalize(name) === normalize(location[1])));
         const actual=venue.parser==='19hz-halcyon'?venue:known || {id:'19hz-venue-'+hash(location[1]+'|'+location[2]),name:location[1],locality:location[2],metro:venue.metro,timezone:venue.timezone,url:venue.url};
         const link = listing.find("a").first();
         const date = clean(cells.eq(6).text()).match(/20\d{2}\/\d{2}\/\d{2}/)?.[0].replaceAll("/", "-");

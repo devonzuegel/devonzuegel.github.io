@@ -466,6 +466,20 @@
     "layout": null
   },
   {
+    "id": "19hz-venue-1myqtss",
+    "name": "1015 Folsom",
+    "aliases": ["1015 Folsom Nightclub"],
+    "metro": "sf",
+    "url": "https://1015.com/calendar/",
+    "parser": "1015-folsom",
+    "locality": "San Francisco",
+    "address": "1015 Folsom Street, San Francisco, CA 94103",
+    "lat": 37.77805,
+    "lng": -122.40568,
+    "locationSource": "https://topdj.net/venues/san-francisco-1015-folsom",
+    "timezone": "America/Los_Angeles"
+  },
+  {
     "id": "19hz-bayarea",
     "name": "19hz Bay Area / Northern California",
     "url": "https://19hz.info/eventlisting_BayArea.php",

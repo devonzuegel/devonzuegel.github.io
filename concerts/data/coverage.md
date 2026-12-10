@@ -1,6 +1,6 @@
 # Concert source coverage
 
-Checked 2026-12-10T01:36:16.455Z. This is a partial catalog, not every concert in each metro.
+Checked 2026-12-10T06:16:07.462Z. This is a partial catalog, not every concert in each metro.
 
 | Metro | Source | Upcoming imported | Status | Notes |
 | --- | --- | ---: | --- | --- |
@@ -28,6 +28,7 @@ Checked 2026-12-10T01:36:16.455Z. This is a partial catalog, not every concert i
 | sf | [Halcyon via 19hz](https://19hz.info/eventlisting_BayArea.php) | 15 | ok | Community-maintained 19hz calendar with original ticket links; coverage may be incomplete. |
 | sf | [Public Works](https://publicsf.com/) | 5 | ok | Official calendar. Coverage limited to published listings. |
 | sf | [F8](https://www.feightsf.com/new-events) | 7 | ok | Official calendar. Coverage limited to published listings. |
+| sf | [1015 Folsom](https://1015.com/calendar/) | 16 | ok | Official calendar. Coverage limited to published listings. |
 | sf | [19hz Bay Area / Northern California](https://19hz.info/eventlisting_BayArea.php) | 361 | ok | Community calendar including DJ nights and dance parties. Secondary source; verify details with the ticket seller. |
 | sf | [Afrobeats Oakland](https://www.eventbrite.com/o/4507691499) | 1 | ok | Organizer-published Eventbrite calendar; visible upcoming listings refreshed automatically. |
 | sf | [The Faight Collective](https://www.eventbrite.com/o/75467307963) | 6 | ok | Organizer-published Eventbrite calendar; visible upcoming listings refreshed automatically. |

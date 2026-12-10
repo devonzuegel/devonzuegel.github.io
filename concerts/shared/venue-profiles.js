@@ -1,6 +1,18 @@
 // Researched venue facts. Keep room capacities separate from whole-building figures.
 export const venueProfiles = [
   {
+    names: ["DNA Lounge"],
+    metro: "sf",
+    locality: "San Francisco",
+    address: "375 11th Street, San Francisco, CA 94103",
+    lat: 37.7710083,
+    lng: -122.4126944,
+    locationSource: "https://en.wikipedia.org/wiki/DNA_Lounge",
+    locationSourceName: "DNA Lounge location reference",
+    description: "A SoMa nightclub and live music venue.",
+    source: "https://en.wikipedia.org/wiki/DNA_Lounge",
+  },
+  {
     names: ["Audio", "Audio SF", "Audio San Francisco", "Audio Nightclub"],
     address: "316 11th Street, San Francisco, CA 94103",
     locality: "San Francisco",

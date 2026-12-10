@@ -27,7 +27,7 @@ export function mergeCatalogEvents(events) {
   const replacements = new Map();
   const remaining = [];
   for (const event of events) {
-    if (event.sourceId !== "19hz-miami") {
+    if (!["19hz-miami", "19hz-bayarea"].includes(event.sourceId)) {
       remaining.push(event);
       continue;
     }
@@ -48,6 +48,16 @@ export function mergeCatalogEvents(events) {
       )
         return true;
       if (candidates.length !== 1) return false;
+      if (event.venue?.id === "19hz-venue-1myqtss") {
+        // The club and promoter often list different ticket links and bill the same night differently.
+        const a = normalize(event.title).replace(/^dj /, "");
+        const b = normalize(other.title.replace(/\s*\(sold out\)$/i, ""));
+        const prefix = a.split(" ").slice(0, 2).join(" ");
+        if (a && b && (
+          ` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `) ||
+          (prefix.includes(" ") && b.startsWith(prefix + " "))
+        )) return true;
+      }
       const title = ` ${normalize(event.title)} `;
       const names = new Set(
         other.artists
