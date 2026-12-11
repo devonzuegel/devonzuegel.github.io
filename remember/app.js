@@ -562,6 +562,17 @@ function libraryRow(card) {
   const row = document.createElement('tr');
   const draft = libraryDrafts.get(card.id) ?? {version:card.version, changes:{}, message:''};
   const fields = [];
+  function pills(values, kind) {
+    const list = document.createElement('div');
+    list.className = 'library-pills';
+    for (const value of values) {
+      const pill = document.createElement('span');
+      pill.className = 'library-pill ' + kind;
+      pill.textContent = value;
+      list.append(pill);
+    }
+    return list;
+  }
   const save = document.createElement('button');
   save.className = 'quiet';
   save.textContent = 'Save';
@@ -596,13 +607,24 @@ function libraryRow(card) {
       updateActions();
     };
     fields.push(field);
-    row.insertCell().append(field);
+    const cell = row.insertCell();
+    if (key === 'tags') {
+      const tags = value => value.split(',').map(tag => tag.trim()).filter(Boolean);
+      const preview = pills(tags(field.value), 'tag');
+      const oninput = field.oninput;
+      field.oninput = () => {
+        oninput();
+        preview.replaceChildren(...pills(tags(field.value), 'tag').children);
+      };
+      cell.append(preview);
+    }
+    cell.append(field);
   }
 
   addField('title', 'Title', card.title);
   addField('prompt', 'Prompt', card.rawPrompt);
   addField('answer', 'Answer', card.answer);
-  row.insertCell().textContent = card.groups.join(', ');
+  row.insertCell().append(pills(card.groups, 'suggested'));
   addField('tags', 'Notion tags, separated by commas', card.tags.join(', '));
   row.insertCell().textContent = card.due?.slice(0, 10) ?? '—';
   const actions = row.insertCell();

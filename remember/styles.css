@@ -167,3 +167,11 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .library-table td:last-child > :is(button,a) { display:block; margin-bottom:4px; }
 .library-table td:last-child { min-width:84px; }
 .library-table td:last-child .fine { min-width:84px; }
+
+.library-pills { display:flex; flex-wrap:wrap; gap:4px; }
+.library-pills:not(:empty) { margin-bottom:6px; }
+.library-pill { padding:2px 8px; border-radius:999px; font-size:12px; line-height:1.4; }
+.library-pill.suggested { background:#e0ebda; color:#29462e; }
+.library-pill.tag { background:#eae3f5; color:#4e356a; }
+:is([data-theme="black"], [data-theme="soft"]) .library-pill.suggested { background:#203828; color:#bce3c3; }
+:is([data-theme="black"], [data-theme="soft"]) .library-pill.tag { background:#382748; color:#e5ccff; }
