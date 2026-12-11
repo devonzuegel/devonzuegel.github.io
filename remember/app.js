@@ -493,6 +493,15 @@ $('tags-save').onclick = async () => {
 
 let libraryCards, libraryLoading = false;
 const libraryDrafts = new Map();
+let librarySort = 'card', libraryAscending = true;
+
+for (const key of ['card', 'due']) {
+  $('library-sort-' + key).onclick = () => {
+    libraryAscending = librarySort !== key || !libraryAscending;
+    librarySort = key;
+    drawLibrary();
+  };
+}
 
 function showLibrary(open) {
   $('library-view').hidden = !open;
@@ -518,6 +527,16 @@ function drawLibrary() {
     const scopes = [...card.groups.map(group => `group:${group}`), ...card.tags.map(tag => `tag:${tag}`)];
     return (!filter.value || scopes.includes(filter.value)) &&
       [card.title, card.prompt, card.answer, ...card.groups, ...card.tags].join(' ').toLowerCase().includes(search);
+  });
+  for (const key of ['card', 'due']) {
+    $('library-sort-' + key).parentElement.setAttribute('aria-sort',
+      librarySort === key ? (libraryAscending ? 'ascending' : 'descending') : 'none');
+  }
+  visible.sort((a, b) => {
+    const byTitle = a.title.localeCompare(b.title);
+    if (librarySort === 'card') return libraryAscending ? byTitle : -byTitle;
+    if (!a.due || !b.due) return Number(!a.due) - Number(!b.due) || byTitle;
+    return (libraryAscending ? 1 : -1) * a.due.localeCompare(b.due) || byTitle;
   });
   $('library-status').textContent = `${visible.length} of ${libraryCards.length} cards`;
   $('library-rows').replaceChildren(...visible.map(libraryRow));
@@ -586,13 +605,14 @@ function libraryRow(card) {
 
   function updateActions() {
     const dirty = Object.keys(draft.changes).length > 0;
+    save.hidden = !dirty;
     save.disabled = !dirty || Boolean(draft.saving);
     reset.hidden = !dirty || Boolean(draft.saving);
     status.textContent = draft.message;
     for (const field of [...fields, ...tagCell.querySelectorAll("button, input")]) field.disabled = Boolean(draft.saving);
   }
 
-  function addField(key, label, original) {
+  function addField(cell, key, label, original) {
     const field = document.createElement('textarea');
     field.className = 'tag-input';
     field.rows = key === 'answer' ? 3 : 2;
@@ -606,16 +626,54 @@ function libraryRow(card) {
       libraryDrafts.set(card.id, draft);
       updateActions();
     };
-    fields.push(field);
-    row.insertCell().append(field);
+    const preview = document.createElement('button');
+    preview.type = 'button';
+    preview.className = `library-preview library-${key}`;
+    preview.setAttribute('aria-label', `Edit ${label} for ${card.title}`);
+    const expand = document.createElement('button');
+    expand.type = 'button';
+    expand.className = 'quiet';
+    expand.setAttribute('aria-expanded', 'false');
+    function showPreview() {
+      preview.textContent = field.value || `Add ${label.toLowerCase()}`;
+      const longAnswer = key === 'answer' && (field.value.length > 100 || field.value.includes('\n'));
+      expand.hidden = !longAnswer;
+      preview.classList.toggle('clamped', longAnswer && expand.getAttribute('aria-expanded') === 'false');
+      expand.textContent = preview.classList.contains('clamped') ? 'Show more' : 'Show less';
+    }
+    expand.onclick = () => {
+      expand.setAttribute('aria-expanded', String(expand.getAttribute('aria-expanded') === 'false'));
+      showPreview();
+    };
+    field.hidden = true;
+    preview.onclick = () => {
+      preview.hidden = true;
+      expand.hidden = true;
+      field.hidden = false;
+      field.focus();
+    };
+    field.onblur = () => {
+      field.hidden = true;
+      preview.hidden = false;
+      showPreview();
+    };
+    fields.push(field, preview, expand);
+    showPreview();
+    cell.append(preview, field, expand);
   }
 
-  addField('title', 'Title', card.title);
-  addField('prompt', 'Prompt', card.rawPrompt);
-  addField('answer', 'Answer', card.answer);
-  row.insertCell().append(pills(card.groups, 'suggested'));
-  const tagCell = row.insertCell();
+  const cardCell = row.insertCell();
+  addField(cardCell, 'title', 'Title', card.title);
+  addField(cardCell, 'prompt', 'Prompt', card.rawPrompt);
+  const answerCell = row.insertCell();
+  answerCell.dataset.label = 'Answer';
+  addField(answerCell, 'answer', 'Answer', card.answer);
+  const categories = row.insertCell();
+  categories.dataset.label = 'Categories';
+  categories.append(pills(card.groups, 'suggested'));
+  const tagCell = document.createElement('div');
   tagCell.className = 'library-tag-cell';
+  categories.append(tagCell);
   function drawTags(focus = false) {
     const tags = draft.changes.tags ?? card.tags;
     const list = pills(tags, 'tag');
@@ -685,8 +743,12 @@ function libraryRow(card) {
     if (focus) add.focus();
   }
   drawTags();
-  row.insertCell().textContent = card.due?.slice(0, 10) ?? '—';
-  const actions = row.insertCell();
+  const dueCell = row.insertCell();
+  dueCell.dataset.label = 'Due';
+  dueCell.textContent = card.due?.slice(0, 10) ?? '—';
+  const actions = document.createElement('div');
+  actions.className = 'library-row-actions';
+  dueCell.append(actions);
   const notion = document.createElement('a');
   notion.href = card.url;
   notion.target = '_blank';

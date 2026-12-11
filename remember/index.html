@@ -13,9 +13,9 @@
   <link rel="icon" href="/remember/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/remember/icon-192.png">
   <script src="/remember/appearance.js?v=1"></script>
-  <link rel="stylesheet" href="/remember/styles.css?v=pills-2">
+  <link rel="stylesheet" href="/remember/styles.css?v=layout-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=pills-2"></script>
+  <script type="module" src="/remember/app.js?v=layout-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -77,7 +77,11 @@
         <p id="library-status" class="fine" role="status"></p>
         <div class="library-table-wrap" role="region" aria-label="Cards table" tabindex="0">
           <table class="library-table" aria-label="Cards">
-            <thead><tr><th scope="col">Title</th><th scope="col">Prompt</th><th scope="col">Answer</th><th scope="col">Suggested groups</th><th scope="col">Notion tags</th><th scope="col">Due</th><th scope="col">Save</th></tr></thead>
+            <thead><tr>
+              <th scope="col" aria-sort="ascending"><button class="quiet" id="library-sort-card">Card</button></th>
+              <th scope="col">Answer</th><th scope="col">Categories</th>
+              <th scope="col" aria-sort="none"><button class="quiet" id="library-sort-due">Due</button></th>
+            </tr></thead>
             <tbody id="library-rows"></tbody>
           </table>
         </div>
