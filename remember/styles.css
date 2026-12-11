@@ -108,3 +108,38 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .device-actions { display:flex; gap:15px; align-items:center; flex-wrap:wrap; margin-top:20px; }
 @media(max-width:600px) { .shell { padding:0 22px; } .topbar { min-height:80px; } .brand-caption { display:none; } main { padding-top:34px; } .intro { margin-bottom:29px; } h1 { font-size:40px; } .lede { font-size:12px; } .card { padding:24px 22px 18px; min-height:310px; } #prompt { font-size:26px; margin:30px 0; } .ratings { gap:7px; } .panel { padding:26px; } footer { padding-bottom:max(24px,env(safe-area-inset-bottom)); } footer span { display:none; } }
 @media(prefers-reduced-motion:no-preference) { .card { animation:appear .2s ease-out; } @keyframes appear { from { opacity:.6; transform:translateY(4px); } to { opacity:1; transform:none; } } }
+
+/* The black theme keeps reading surfaces black, including cards and dialogs. */
+:root:is([data-theme="black"], [data-theme="soft"]) {
+  color-scheme: dark;
+  --paper: #000;
+  --white: #000;
+  --ink: #ecf0eb;
+  --muted: #aab6ac;
+  --line: #424b43;
+  --green: #365942;
+  --accent: #a4c9a5;
+  --highlight: #203327;
+}
+:root[data-theme="soft"] {
+  --paper: #181b19;
+  --white: #222723;
+}
+[data-theme] { background: var(--paper); }
+:is([data-theme="black"], [data-theme="soft"]) {
+  .card, .panel { border-color: var(--line); box-shadow: none; }
+  .skip:focus, select { background: var(--white); }
+  .button, select, .ratings button { border-color: var(--line); }
+  .quiet, .session-meta, .card-bottom, #card-tags, .hint, .rating-question,
+  .ratings button small, .panel p, .fine, footer, dialog p, #demo-banner { color: var(--muted); }
+  #answer { color: var(--ink); }
+  h1 em, .quiet:hover, a:hover, .complete-mark { color: var(--accent); }
+  .ratings button[data-rating=again] { color: #edac92; }
+  .ratings button[data-rating=good], .ratings button:hover,
+  .progress-period [aria-pressed=true], .install-note { background: var(--highlight); }
+  progress { background: var(--line); }
+  progress::-webkit-progress-bar { background: var(--line); }
+  .activity-bar[data-today] { background: var(--accent); }
+  #notice { color: #f4d7a4; background: #261e13; border-color: #775d3b; }
+  dialog::backdrop { background: #000b; }
+}

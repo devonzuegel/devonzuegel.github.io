@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f5f3ec">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
@@ -11,7 +12,8 @@
   <link rel="manifest" href="/remember/manifest.webmanifest">
   <link rel="icon" href="/remember/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/remember/icon-192.png">
-  <link rel="stylesheet" href="/remember/styles.css?v=progress-1">
+  <script src="/remember/appearance.js?v=1"></script>
+  <link rel="stylesheet" href="/remember/styles.css?v=night-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
   <script type="module" src="/remember/app.js?v=sunshine-1"></script>
 </head>
@@ -22,7 +24,7 @@
       <a href="/remember/" class="brand"><span class="brand-icon" aria-hidden="true">▱</span> Sunshine Cards <span class="brand-caption">a practice in remembering</span></a>
       <nav class="top-actions" aria-label="Remember">
         <button id="progress-open" class="quiet" aria-expanded="false" aria-controls="progress-view" hidden>Progress</button>
-        <button id="settings-open" class="quiet">Reminders <span aria-hidden="true">↗</span></button>
+        <button id="settings-open" class="quiet">Settings <span aria-hidden="true">↗</span></button>
       </nav>
     </header>
     <main id="main">
@@ -103,7 +105,13 @@
     <footer><a href="/">← Devon’s website</a><span>Little by little, it stays.</span></footer>
   </div>
   <dialog id="settings">
-    <div class="dialog-heading"><h2>A gentle reminder.</h2><button id="settings-close" class="quiet" aria-label="Close reminders">✕</button></div>
+    <div class="dialog-heading"><h2>Settings</h2><button id="settings-close" class="quiet" aria-label="Close settings">✕</button></div>
+    <label for="appearance">Appearance</label>
+    <select id="appearance">
+      <option value="system">Follow system (pure black at night)</option>
+      <option value="soft">Soft dark</option>
+    </select>
+    <h3>Reminders</h3>
     <p>One notification on days you have cards to review.</p>
     <div class="install-note"><strong>On your iPhone</strong><p>Open this page in Safari, tap Share, then Add to Home Screen. Open Sunshine Cards from its new icon, sign in, and enable notifications below.</p></div>
     <p id="settings-note" role="status" aria-live="polite"></p>
