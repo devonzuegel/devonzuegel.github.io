@@ -16,6 +16,7 @@ export function card(page: any) {
   const interval = p['Interval (days)']?.number ?? null, ease = p.Ease?.number ?? null;
   return {
     id: page.id, version: page.last_edited_time, title: plain(p.Card?.title),
+    rawPrompt: plain(p.Prompt?.rich_text),
     prompt: plain(p.Prompt?.rich_text) || plain(p.Card?.title), answer: plain(p.Answer?.rich_text),
     due: p.Due?.date?.start ?? null, interval, ease,
     tags: (p.Tags?.multi_select ?? []).map((x: any)=>x.name),

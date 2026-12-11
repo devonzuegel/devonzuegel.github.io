@@ -13,9 +13,9 @@
   <link rel="icon" href="/remember/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/remember/icon-192.png">
   <script src="/remember/appearance.js?v=1"></script>
-  <link rel="stylesheet" href="/remember/styles.css?v=compact-1">
+  <link rel="stylesheet" href="/remember/styles.css?v=library-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=compact-1"></script>
+  <script type="module" src="/remember/app.js?v=library-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -23,6 +23,7 @@
     <header class="topbar">
       <a href="/remember/" class="brand"><span class="brand-icon" aria-hidden="true">▱</span> Sunshine Cards</a>
       <nav class="top-actions" aria-label="Remember">
+        <button id="library-open" class="quiet" aria-controls="library-view" aria-expanded="false" hidden>Library</button>
         <button id="progress-open" class="quiet" aria-expanded="false" aria-controls="progress-view" hidden>Progress</button>
         <button id="settings-open" class="quiet">Settings <span aria-hidden="true">↗</span></button>
       </nav>
@@ -64,6 +65,23 @@
       <div id="private-actions" hidden><button id="sign-out" class="quiet">Sign out</button></div>
       <div id="demo-banner" hidden>Sample session · These cards aren’t saved to Notion. <button id="exit-demo" class="quiet">Exit sample</button></div>
       </div>
+      <section id="library-view" aria-labelledby="library-title" hidden>
+        <header class="progress-heading">
+          <h1 id="library-title" tabindex="-1">Library</h1>
+          <button id="library-refresh" class="quiet">Refresh from Notion</button>
+        </header>
+        <div class="library-filters">
+          <label>Search cards<input id="library-search" class="tag-input" type="search" placeholder="Title, prompt, answer, or tag"></label>
+          <label>Group or tag<select id="library-filter"><option value="">All cards</option></select></label>
+        </div>
+        <p id="library-status" class="fine" role="status"></p>
+        <div class="library-table-wrap" role="region" aria-label="Cards table" tabindex="0">
+          <table class="library-table" aria-label="Cards">
+            <thead><tr><th scope="col">Card</th><th scope="col">Suggested groups</th><th scope="col">Notion tags</th><th scope="col">Due</th><th scope="col">Edit</th></tr></thead>
+            <tbody id="library-rows"></tbody>
+          </table>
+        </div>
+      </section>
       <section id="progress-view" aria-labelledby="progress-title" hidden>
         <header class="progress-heading">
           <div><p class="eyebrow">YOUR REVIEW HISTORY</p><h1 id="progress-title" tabindex="-1">Progress</h1></div>
@@ -137,6 +155,18 @@
     <input id="card-tags-input" type="text" class="tag-input">
     <p id="tags-status" role="status"></p>
     <button id="tags-save" class="button primary wide">Save tags to Notion</button>
+  </dialog>
+  <dialog id="card-editor" aria-labelledby="editor-heading">
+    <div class="dialog-heading"><h2 id="editor-heading">Edit card</h2><button id="editor-close" class="quiet" aria-label="Close card editor">✕</button></div>
+    <form id="editor-form" class="editor-fields">
+      <label>Title<input class="tag-input" id="editor-title" required maxlength="2000"></label>
+      <label>Prompt<textarea class="tag-input" id="editor-prompt" rows="2" maxlength="2000"></textarea></label>
+      <label>Answer<textarea class="tag-input" id="editor-answer" rows="4" maxlength="2000"></textarea></label>
+      <label>Notion tags<input class="tag-input" id="editor-tags" placeholder="Separate tags with commas"></label>
+      <a id="editor-notion" target="_blank" rel="noopener noreferrer">Open in Notion ↗</a>
+      <p id="editor-status" role="status"></p>
+      <button id="editor-save" class="button primary wide" type="submit">Save to Notion</button>
+    </form>
   </dialog>
   <noscript><p>Please enable JavaScript to review your cards.</p></noscript>
 </body>

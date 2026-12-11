@@ -60,6 +60,8 @@ async function api(path, options = {}) {
       if (!demo) show('welcome');
       $('private-actions').hidden = true;
       $('progress-open').hidden = true;
+      $('library-open').hidden = true;
+      showLibrary(false);
       $('review-filters').hidden = true;
       showProgress(false);
     }
@@ -210,6 +212,7 @@ async function start() {
     if (demo) return;
     $('private-actions').hidden = false;
     $('progress-open').hidden = false;
+    $('library-open').hidden = false;
     $('review-filters').hidden = false;
     showGroupSummary();
     if (!session.notionReady) { notice('Your sign-in works. The Notion connection still needs to be configured.'); return; }
@@ -222,7 +225,7 @@ async function start() {
     }
   }
 }
-$('try-demo').onclick = () => { demo = true; $('demo-banner').hidden = false; $('private-actions').hidden = true; $('progress-open').hidden = true; loadQueue(); };
+$('try-demo').onclick = () => { demo = true; $('demo-banner').hidden = false; $('private-actions').hidden = true; $('progress-open').hidden = true; $('library-open').hidden = true; loadQueue(); };
 $('exit-demo').onclick = () => location.reload();
 $('retry-save').onclick = () => { void syncReviews(); };
 $('reveal').onclick = reveal;
@@ -296,7 +299,8 @@ async function loadProgress() {
 
 function showProgress(open) {
   $('progress-view').hidden = !open;
-  $('study-view').hidden = open;
+  if (open) showLibrary(false);
+  $('study-view').hidden = open || !$('library-view').hidden;
   $('progress-open').textContent = open ? 'Back to review' : 'Progress';
   $('progress-open').setAttribute('aria-expanded', String(open));
 }
@@ -324,7 +328,7 @@ $('sign-out').onclick = async () => {
   catch (error) { notice(error.message); }
 };
 document.addEventListener('keydown', event => {
-  if (document.querySelector('dialog[open]') || !$('progress-view').hidden || event.metaKey || event.ctrlKey || event.altKey || /INPUT|SELECT|TEXTAREA|BUTTON|A/.test(event.target.tagName) || $('review').hidden) return;
+  if (!$('library-view').hidden || document.querySelector('dialog[open]') || !$('progress-view').hidden || event.metaKey || event.ctrlKey || event.altKey || /INPUT|SELECT|TEXTAREA|BUTTON|A/.test(event.target.tagName) || $('review').hidden) return;
   if (!revealed && (event.code === 'Space' || event.key === 'Enter')) { event.preventDefault(); reveal(); }
   if (revealed && /^[1-4]$/.test(event.key)) { event.preventDefault(); rate(['again','hard','good','easy'][Number(event.key)-1]); }
 });
@@ -485,6 +489,134 @@ $('tags-save').onclick = async () => {
     notice('Tags saved to Notion.');
   } catch (error) { $('tags-status').textContent = error.message; }
   finally { $('tags-save').disabled = false; setBusy(false); }
+};
+
+let libraryCards, libraryLoading = false, editorCard, editorSaving = false;
+
+function showLibrary(open) {
+  $('library-view').hidden = !open;
+  if (open) showProgress(false);
+  $('study-view').hidden = open || !$('progress-view').hidden;
+  $('library-open').setAttribute('aria-expanded', String(open));
+  $('library-open').textContent = open ? 'Back to review' : 'Library';
+  if (!open && $('card-editor').open) $('card-editor').close();
+}
+
+function drawLibrary() {
+  if (!libraryCards) return;
+  const filter = $('library-filter');
+  const selected = filter.value;
+  const options = new Map([['', 'All cards']]);
+  for (const card of libraryCards) {
+    for (const group of card.groups) options.set(`group:${group}`, `Suggested · ${group}`);
+    for (const tag of card.tags) options.set(`tag:${tag}`, `Tag · ${tag}`);
+  }
+  filter.replaceChildren(...[...options].map(([value, label]) => new Option(label, value)));
+  if (options.has(selected)) filter.value = selected;
+  const search = $('library-search').value.trim().toLowerCase();
+  const visible = libraryCards.filter(card => {
+    const scopes = [...card.groups.map(group => `group:${group}`), ...card.tags.map(tag => `tag:${tag}`)];
+    return (!filter.value || scopes.includes(filter.value)) &&
+      [card.title, card.prompt, card.answer, ...card.groups, ...card.tags].join(' ').toLowerCase().includes(search);
+  });
+  $('library-status').textContent = `${visible.length} of ${libraryCards.length} cards`;
+  const rows = visible.map(card => {
+    const row = document.createElement('tr');
+    for (const value of [card.title, card.groups.join(', '), card.tags.join(', ') || '—', card.due?.slice(0, 10) ?? '—']) {
+      row.insertCell().textContent = value;
+    }
+    const edit = document.createElement('button');
+    edit.className = 'quiet';
+    edit.textContent = 'Edit';
+    edit.setAttribute('aria-label', `Edit ${card.title}`);
+    edit.onclick = () => openEditor(card);
+    row.insertCell().append(edit);
+    return row;
+  });
+  $('library-rows').replaceChildren(...rows);
+}
+
+async function loadLibrary() {
+  if (libraryLoading) return;
+  libraryLoading = true;
+  $('library-refresh').disabled = true;
+  $('library-status').textContent = 'Loading cards from Notion…';
+  try {
+    const cards = [];
+    let cursor;
+    do {
+      const params = cursor ? '?' + new URLSearchParams({cursor}) : '';
+      const page = await api('/api/library' + params);
+      cards.push(...page.cards);
+      cursor = page.cursor;
+    } while (cursor);
+    libraryCards = cards;
+    drawLibrary();
+  } catch (error) {
+    $('library-status').textContent = error.message;
+  } finally {
+    libraryLoading = false;
+    $('library-refresh').disabled = false;
+  }
+}
+
+function openEditor(card) {
+  if (editorSaving) return;
+  editorCard = card;
+  $('editor-title').value = card.title;
+  $('editor-prompt').value = card.rawPrompt;
+  $('editor-answer').value = card.answer;
+  $('editor-tags').value = card.tags.join(', ');
+  $('editor-notion').href = card.url;
+  $('editor-status').textContent = '';
+  $('card-editor').showModal();
+}
+
+$('library-open').onclick = () => {
+  const open = $('library-view').hidden;
+  showLibrary(open);
+  if (open) {
+    $('library-title').focus();
+    void loadLibrary();
+  }
+};
+$('library-refresh').onclick = loadLibrary;
+$('library-search').oninput = drawLibrary;
+$('library-filter').onchange = drawLibrary;
+$('editor-close').onclick = () => $('card-editor').close();
+$('editor-form').onsubmit = async event => {
+  event.preventDefault();
+  if (editorSaving || !editorCard) return;
+  const card = editorCard;
+  const changes = {};
+  for (const field of ['title', 'prompt', 'answer']) {
+    const original = field === 'prompt' ? card.rawPrompt : card[field];
+    const value = $('editor-' + field).value;
+    if (value !== original) changes[field] = value;
+  }
+  const tags = $('editor-tags').value.split(',').map(tag => tag.trim()).filter(Boolean);
+  if ($('editor-tags').value !== card.tags.join(', ')) changes.tags = tags;
+  if (!Object.keys(changes).length) { $('card-editor').close(); return; }
+  editorSaving = true;
+  $('editor-save').disabled = true;
+  $('editor-status').textContent = 'Saving to Notion…';
+  try {
+    const updated = await api('/api/card', {
+      method:'POST', body:JSON.stringify({cardId:card.id, version:card.version, ...changes}),
+    });
+    Object.assign(card, updated);
+    for (const item of queue) if (item.id === updated.id) Object.assign(item, updated);
+    prefetchedPage = null;
+    if (queue[0]?.id === updated.id) drawCard();
+    $('card-editor').close();
+    drawLibrary();
+    $('library-status').textContent += ' · Saved to Notion';
+  } catch (error) {
+    $('editor-status').textContent = error.message;
+  } finally {
+    editorSaving = false;
+    $('editor-save').disabled = false;
+  }
 };
 
 start();

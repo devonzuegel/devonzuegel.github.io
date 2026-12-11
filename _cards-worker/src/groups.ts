@@ -25,23 +25,64 @@ export async function groupOptions(env: Env) {
   return { suggested: suggestedGroups, tags };
 }
 
+export async function libraryPage(env: Env, after?: string) {
+  const page = await notion(env, `data_sources/${env.NOTION_DATA_SOURCE}/query`, 'POST', {
+    page_size: 100,
+    ...(after ? {start_cursor: after} : {}),
+    sorts: [{property:'Card', direction:'ascending'}],
+  });
+  return {
+    cards: page.results.filter((item: { object: string }) => item.object === 'page').map((item: unknown) => {
+      const entry = card(item);
+      const keys = groupsFor(entry);
+      return {...entry, groups: suggestedGroups.filter(group => keys.includes(group.key)).map(group => group.label)};
+    }),
+    cursor: page.has_more ? page.next_cursor : null,
+  };
+}
+
 export async function updateCardTags(env: Env, input: {cardId?: unknown; version?: unknown; tags?: unknown}) {
+  if (!Array.isArray(input.tags)) throw new HttpError(400, 'Tags must be a list.');
+  return updateCard(env, {cardId: input.cardId, version: input.version, tags: input.tags});
+}
+
+export async function updateCard(env: Env, input: {
+  cardId?: unknown; version?: unknown; tags?: unknown; title?: unknown; prompt?: unknown; answer?: unknown;
+}) {
   const {cardId, version, tags} = input;
-  if (typeof cardId !== 'string' || !/^[\da-f-]{36}$/i.test(cardId) || typeof version !== 'string' ||
-      !Array.isArray(tags) || tags.length > 30 ||
-      tags.some(tag => typeof tag !== 'string' || !tag.trim() || tag.length > 100 || tag.includes(','))) {
+  if (typeof cardId !== 'string' || !/^[\da-f-]{36}$/i.test(cardId) || typeof version !== 'string') {
+    throw new HttpError(400, 'Invalid card or version.');
+  }
+  if (tags !== undefined && (!Array.isArray(tags) || tags.length > 30 ||
+      tags.some(tag => typeof tag !== 'string' || !tag.trim() || tag.length > 100 || tag.includes(',')))) {
     throw new HttpError(400, 'Enter up to 30 tags, each 100 characters or fewer.');
   }
+  const properties: Record<string, unknown> = {};
+  for (const [key, property, type, value] of [
+    ['title', 'Card', 'title', input.title],
+    ['prompt', 'Prompt', 'rich_text', input.prompt],
+    ['answer', 'Answer', 'rich_text', input.answer],
+  ] as const) {
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || value.length > 2000 || (key === 'title' && !value.trim())) {
+      throw new HttpError(400, 'A title is required. Each text field can contain up to 2,000 characters.');
+    }
+    properties[property] = {[type]: value ? [{type:'text', text:{content:value}}] : []};
+  }
+  if (Array.isArray(tags)) {
+    const names = [...new Set<string>(tags.map(tag => tag.trim()))];
+    properties.Tags = {multi_select: names.map(name => ({name}))};
+  }
+  if (!Object.keys(properties).length) throw new HttpError(400, 'No card changes to save.');
   const path = `pages/${cardId}`;
   const page = await notion(env, path);
   if (page.parent?.data_source_id !== env.NOTION_DATA_SOURCE || page.archived || page.in_trash) {
     throw new HttpError(404, 'Card is not in this database.');
   }
-  if (page.last_edited_time !== version) throw new HttpError(409, 'This card changed. Refresh the queue before editing its tags.');
+  if (page.last_edited_time !== version) throw new HttpError(409, 'This card changed. Refresh before editing it again.');
   const pending = await env.DB.prepare("SELECT id FROM reviews WHERE card_id=? AND state='pending'").bind(cardId).first();
-  if (pending) throw new HttpError(409, 'This card has a pending review. Finish syncing before editing tags.');
-  const names = [...new Set(tags.map(tag => tag.trim()))];
-  return card(await notion(env, path, 'PATCH', {
-    properties: { Tags: { multi_select: names.map(name => ({name})) } },
-  }));
+  if (pending) throw new HttpError(409, 'This card has a pending review. Finish syncing before editing it.');
+  const updated = card(await notion(env, path, 'PATCH', {properties}));
+  const keys = groupsFor(updated);
+  return {...updated, groups: suggestedGroups.filter(group => keys.includes(group.key)).map(group => group.label)};
 }
