@@ -144,9 +144,16 @@ function fetchPage(after) {
   for (const group of activeGroups) params.append('group', group);
   return api(`/api/cards?${params}`);
 }
+function groupLabel(key) {
+  return groupOptions?.suggested.find(group => group.key === key)?.label ??
+    (key === initialGroup ? 'Esmeralda fundraise' : key.slice(key.indexOf(':') + 1));
+}
 function showGroupSummary() {
   $('groups-summary').textContent = activeGroups.length
-    ? activeGroups.map(key => groupOptions?.suggested.find(group => group.key === key)?.label ?? (key === initialGroup ? 'Esmeralda fundraise' : key.slice(key.indexOf(':') + 1))).join(', ')
+    ? activeGroups.map(groupLabel).join(', ')
+    : 'All groups';
+  $('priority-summary').textContent = defaultGroups.length
+    ? defaultGroups.map(groupLabel).join(', ')
     : 'All groups';
 }
 
@@ -393,9 +400,9 @@ async function openGroups(defaults) {
   if (!csrf || busy) return;
   editingDefaults = defaults;
   if ($('settings').open) $('settings').close();
-  $('groups-title').textContent = defaults ? 'Default review groups' : 'Review groups';
+  $('groups-title').textContent = defaults ? 'Priority groups' : 'Review groups';
   $('groups-help').textContent = defaults
-    ? 'These groups will be selected when you open Sunshine Cards on this device.'
+    ? 'Choose one or more groups or tags. Your starting Review queue and Library will include cards that match any selection. Choices are saved in this browser.'
     : 'Choose any groups to review now. Cards matching any selected group are included.';
   $('groups-options').replaceChildren();
   $('groups-status').textContent = 'Loading groups…';
@@ -437,7 +444,7 @@ async function openGroups(defaults) {
     }
     $('groups-status').textContent = 'Leave all groups unchecked to review every due card.';
     $('groups-apply').disabled = false;
-    $('groups-apply').textContent = defaults ? 'Save defaults and apply' : 'Apply filters';
+    $('groups-apply').textContent = defaults ? 'Save priorities' : 'Apply filters';
   } catch (error) { $('groups-status').textContent = error.message; }
 }
 
@@ -455,6 +462,8 @@ $('groups-apply').onclick = () => {
     try { localStorage.setItem(groupDefaultsKey, JSON.stringify(selected)); }
     catch { $('groups-status').textContent = 'This browser could not save your defaults.'; return; }
     defaultGroups = selected;
+    $('library-filter').value = 'priority';
+    drawLibrary();
   }
   activeGroups = selected;
   queue = [];
@@ -516,7 +525,11 @@ function drawLibrary() {
   if (!libraryCards) return;
   const filter = $('library-filter');
   const selected = filter.value;
-  const options = new Map([['', 'All cards']]);
+  const options = new Map([
+    ['priority', defaultGroups.length === 1 ? `Priority · ${groupLabel(defaultGroups[0])}` : 'Priority groups'],
+    ['', 'All cards'],
+  ]);
+  const priorityScopes = defaultGroups.map(key => key.startsWith('tag:') ? key : `group:${groupLabel(key)}`);
   for (const card of libraryCards) {
     for (const group of card.groups) options.set(`group:${group}`, `Suggested · ${group}`);
     for (const tag of card.tags) options.set(`tag:${tag}`, `Tag · ${tag}`);
@@ -526,7 +539,10 @@ function drawLibrary() {
   const search = $('library-search').value.trim().toLowerCase();
   const visible = libraryCards.filter(card => {
     const scopes = [...card.groups.map(group => `group:${group}`), ...card.tags.map(tag => `tag:${tag}`)];
-    return (!filter.value || scopes.includes(filter.value)) &&
+    const matches = filter.value === 'priority'
+      ? !priorityScopes.length || priorityScopes.some(scope => scopes.includes(scope))
+      : !filter.value || scopes.includes(filter.value);
+    return matches &&
       [card.title, card.prompt, card.answer, ...card.groups, ...card.tags].join(' ').toLowerCase().includes(search);
   });
   for (const key of ['card', 'due', 'added', 'edited']) {
@@ -551,6 +567,7 @@ async function loadLibrary() {
   $('library-refresh').disabled = true;
   $('library-status').textContent = 'Loading cards from Notion…';
   try {
+    const optionsRequest = groupOptions ? Promise.resolve(groupOptions) : api('/api/groups').catch(() => null);
     const cards = [];
     let cursor;
     do {
@@ -559,7 +576,9 @@ async function loadLibrary() {
       cards.push(...page.cards);
       cursor = page.cursor;
     } while (cursor);
+    groupOptions = await optionsRequest || groupOptions;
     libraryCards = cards;
+    showGroupSummary();
     drawLibrary();
   } catch (error) {
     $('library-status').textContent = error.message;
