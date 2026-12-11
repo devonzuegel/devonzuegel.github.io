@@ -202,7 +202,6 @@ async function rate(rating) {
   } finally { setBusy(false); }
 }
 async function start() {
-  $('date-label').textContent = new Intl.DateTimeFormat('en-US', { weekday:'long', month:'long', day:'numeric' }).format(new Date()).toUpperCase();
   $('sign-in').href = `${API}/auth/login`;
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/remember/sw.js', { scope:'/remember/' }).then(r=>{ registration = r; }).catch(()=>{});
   show('welcome');

@@ -13,15 +13,15 @@
   <link rel="icon" href="/remember/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/remember/icon-192.png">
   <script src="/remember/appearance.js?v=1"></script>
-  <link rel="stylesheet" href="/remember/styles.css?v=groups-1">
+  <link rel="stylesheet" href="/remember/styles.css?v=compact-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=groups-1"></script>
+  <script type="module" src="/remember/app.js?v=compact-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
   <div class="shell">
     <header class="topbar">
-      <a href="/remember/" class="brand"><span class="brand-icon" aria-hidden="true">▱</span> Sunshine Cards <span class="brand-caption">a practice in remembering</span></a>
+      <a href="/remember/" class="brand"><span class="brand-icon" aria-hidden="true">▱</span> Sunshine Cards</a>
       <nav class="top-actions" aria-label="Remember">
         <button id="progress-open" class="quiet" aria-expanded="false" aria-controls="progress-view" hidden>Progress</button>
         <button id="settings-open" class="quiet">Settings <span aria-hidden="true">↗</span></button>
@@ -29,11 +29,6 @@
     </header>
     <main id="main">
       <div id="study-view">
-      <section class="intro">
-        <p class="eyebrow" id="date-label">A LITTLE, OFTEN</p>
-        <h1>Keep the good things<br><em>in mind.</em></h1>
-        <p class="lede">A few minutes with the ideas you want to keep.</p>
-      </section>
       <div id="review-filters" class="session-actions" hidden>
         <button id="groups-open" class="quiet">Review groups</button>
         <span id="groups-summary" class="fine">All groups</span>
@@ -106,7 +101,6 @@
         </div>
       </section>
     </main>
-    <footer><a href="/">← Devon’s website</a><span>Little by little, it stays.</span></footer>
   </div>
   <dialog id="settings">
     <div class="dialog-heading"><h2>Settings</h2><button id="settings-close" class="quiet" aria-label="Close settings">✕</button></div>
