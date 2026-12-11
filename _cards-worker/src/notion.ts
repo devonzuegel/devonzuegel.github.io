@@ -37,10 +37,11 @@ export async function dueCards(e: Env, timezone: string, at = new Date(), cursor
   const cards = result.results.map(card).filter((c: ReturnType<typeof card>) => !c.due || (c.due.length === 10 ? c.due <= day : Date.parse(c.due) <= at.getTime()));
   return { cards, cursor: result.has_more ? result.next_cursor : null };
 }
-export async function nextDuePage(e: Env, timezone: string, at = new Date(), cursor?: string) {
+export async function nextDuePage(e: Env, timezone: string, at = new Date(), cursor?: string, matches?: (item: ReturnType<typeof card>) => boolean) {
   // Walk pages containing later-today timestamps instead of incorrectly claiming an empty queue.
   for (let i = 0; i < 20; i++) {
     const page = await dueCards(e, timezone, at, cursor);
+    if (matches) page.cards = page.cards.filter(matches);
     if (page.cards.length || !page.cursor) return page;
     cursor = page.cursor;
   }

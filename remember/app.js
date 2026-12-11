@@ -5,6 +5,13 @@ let registration;
 let syncPromise, prefetchedPage;
 let progressData, progressRequest = 0, historyDays = 30;
 const pendingPrefix = 'cards-review:';
+const groupDefaultsKey = 'sunshine-cards-default-groups';
+let defaultGroups = [];
+try {
+  const stored = JSON.parse(localStorage.getItem(groupDefaultsKey) || '[]');
+  if (Array.isArray(stored)) defaultGroups = stored.filter(group => typeof group === 'string').slice(0, 100);
+} catch {}
+let activeGroups = [...defaultGroups], groupOptions, editingDefaults, tagTarget;
 const legacyPendingKey = 'cards-pending-review';
 const samples = [
   { id:'sample-1', prompt:'What makes spaced repetition work?', answer:'Practice retrieving an idea just as it starts to fade. Each successful recall strengthens the memory, so the next review can be further away.', tags:['Learning'], next:{ again:10/1440, hard:1, good:3, easy:4 } },
@@ -53,6 +60,7 @@ async function api(path, options = {}) {
       if (!demo) show('welcome');
       $('private-actions').hidden = true;
       $('progress-open').hidden = true;
+      $('review-filters').hidden = true;
       showProgress(false);
     }
     throw error;
@@ -68,6 +76,7 @@ function drawCard(focus = false) {
   const c = queue[0]; revealed = false;
   $('prompt').textContent = c.prompt;
   $('answer').textContent = c.answer || 'No answer yet. Add one in Notion before reviewing this card.';
+  $('tags-open').hidden = demo;
   $('card-tags').textContent = (c.tags || []).join(' · ');
   $('due-label').textContent = demo ? 'Sample card' : c.due ? 'Ready to revisit' : 'New to your practice';
   $('notion-link').hidden = !c.url;
@@ -93,7 +102,7 @@ function reveal() {
 }
 function finish(early = false) {
   show('complete');
-  $('complete-title').textContent = early ? 'A good place to pause.' : 'You’re all caught up.';
+  $('complete-title').textContent = !early && !demo && activeGroups.length ? 'No more due cards in these groups.' : early ? 'A good place to pause.' : 'You’re all caught up.';
   $('complete-copy').textContent = `${reviewed ? `You reviewed ${reviewed} ${reviewed === 1 ? 'card' : 'cards'}. ` : ''}${early ? 'Come back whenever you’re ready.' : 'Come back later for your next review.'}`;
   if (demo) $('complete-copy').textContent = `You tried ${reviewed} sample ${reviewed === 1 ? 'card' : 'cards'}. Sign in to review your own Notion library.`;
 }
@@ -126,7 +135,18 @@ function syncReviews() {
   });
   return syncPromise;
 }
-const fetchPage = (after) => api(after ? `/api/cards?cursor=${encodeURIComponent(after)}` : '/api/cards');
+function fetchPage(after) {
+  const params = new URLSearchParams();
+  if (after) params.set('cursor', after);
+  for (const group of activeGroups) params.append('group', group);
+  return api(`/api/cards?${params}`);
+}
+function showGroupSummary() {
+  $('groups-summary').textContent = activeGroups.length
+    ? activeGroups.map(key => groupOptions?.suggested.find(group => group.key === key)?.label ?? key.slice(key.indexOf(':') + 1)).join(', ')
+    : 'All groups';
+}
+
 async function loadQueue() {
   if (busy) return;
   setBusy(true); notice('');
@@ -191,6 +211,8 @@ async function start() {
     if (demo) return;
     $('private-actions').hidden = false;
     $('progress-open').hidden = false;
+    $('review-filters').hidden = false;
+    showGroupSummary();
     if (!session.notionReady) { notice('Your sign-in works. The Notion connection still needs to be configured.'); return; }
     await loadQueue();
   } catch (error) {
@@ -303,7 +325,7 @@ $('sign-out').onclick = async () => {
   catch (error) { notice(error.message); }
 };
 document.addEventListener('keydown', event => {
-  if ($('settings').open || !$('progress-view').hidden || event.metaKey || event.ctrlKey || event.altKey || /INPUT|SELECT|TEXTAREA|BUTTON|A/.test(event.target.tagName) || $('review').hidden) return;
+  if (document.querySelector('dialog[open]') || !$('progress-view').hidden || event.metaKey || event.ctrlKey || event.altKey || /INPUT|SELECT|TEXTAREA|BUTTON|A/.test(event.target.tagName) || $('review').hidden) return;
   if (!revealed && (event.code === 'Space' || event.key === 'Enter')) { event.preventDefault(); reveal(); }
   if (revealed && /^[1-4]$/.test(event.key)) { event.preventDefault(); rate(['again','hard','good','easy'][Number(event.key)-1]); }
 });
@@ -315,6 +337,7 @@ for (let h=0; h<24; h++) { const option = document.createElement('option'); opti
 $('reminder-hour').value='9';
 $('settings-open').onclick = async () => {
   $('settings').showModal(); $('settings-fields').disabled = true;
+  $('groups-defaults').disabled = demo || !csrf;
   $('settings-note').textContent = demo || !csrf ? 'Sign in to save reminders and enable notifications.' : 'Loading your preferences…';
   if (demo || !csrf) return;
   try {
@@ -362,4 +385,107 @@ $('push-disable').onclick = () => settingsAction(async () => {
   if (sub) { await api('/api/subscription', { method:'DELETE', body:JSON.stringify({ subscription:sub.toJSON() }) }); await sub.unsubscribe(); }
   return 'Notifications are off for this device.';
 });
+async function openGroups(defaults) {
+  if (!csrf || busy) return;
+  editingDefaults = defaults;
+  if ($('settings').open) $('settings').close();
+  $('groups-title').textContent = defaults ? 'Default review groups' : 'Review groups';
+  $('groups-help').textContent = defaults
+    ? 'These groups will be selected when you open Sunshine Cards on this device.'
+    : 'Choose any groups to review now. Cards matching any selected group are included.';
+  $('groups-options').replaceChildren();
+  $('groups-status').textContent = 'Loading groups…';
+  $('groups-apply').disabled = true;
+  $('groups-dialog').showModal();
+  try {
+    groupOptions = await api('/api/groups');
+    showGroupSummary();
+    const selected = new Set(defaults ? defaultGroups : activeGroups);
+    const known = new Set();
+    function option(parent, key, label) {
+      known.add(key);
+      const wrapper = document.createElement('label');
+      wrapper.className = 'check-label';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = key;
+      input.checked = selected.has(key);
+      wrapper.append(input, document.createTextNode(label));
+      parent.append(wrapper);
+    }
+    const options = $('groups-options');
+    for (const [heading, entries] of [
+      ['Suggested groups', groupOptions.suggested],
+      ['Your Notion tags', groupOptions.tags.map(tag => ({key:`tag:${tag}`, label:tag}))],
+    ]) {
+      const title = document.createElement('h3');
+      title.textContent = heading;
+      options.append(title);
+      if (!entries.length) {
+        const empty = document.createElement('p');
+        empty.textContent = 'Add tags from a card to create your own groups.';
+        options.append(empty);
+      }
+      for (const {key, label} of entries) option(options, key, label);
+    }
+    for (const key of selected) {
+      if (!known.has(key)) option(options, key, `${key.slice(4)} (unavailable)`);
+    }
+    $('groups-status').textContent = 'Leave all groups unchecked to review every due card.';
+    $('groups-apply').disabled = false;
+    $('groups-apply').textContent = defaults ? 'Save defaults and apply' : 'Apply filters';
+  } catch (error) { $('groups-status').textContent = error.message; }
+}
+
+$('groups-open').onclick = () => { void openGroups(false); };
+$('groups-defaults').onclick = () => { void openGroups(true); };
+$('groups-close').onclick = () => $('groups-dialog').close();
+$('groups-apply').onclick = () => {
+  if (busy) return;
+  const selected = [...$('groups-options').querySelectorAll('input:checked')].map(input => input.value);
+  if (selected.length > 100) {
+    $('groups-status').textContent = 'Choose at most 100 groups.';
+    return;
+  }
+  if (editingDefaults) {
+    try { localStorage.setItem(groupDefaultsKey, JSON.stringify(selected)); }
+    catch { $('groups-status').textContent = 'This browser could not save your defaults.'; return; }
+    defaultGroups = selected;
+  }
+  activeGroups = selected;
+  queue = [];
+  show('welcome');
+  $('try-demo').hidden = true;
+  showGroupSummary();
+  $('groups-dialog').close();
+  void loadQueue();
+};
+
+$('tags-open').onclick = () => {
+  if (!csrf || busy || !queue.length) return;
+  tagTarget = queue[0];
+  $('card-tags-input').value = tagTarget.tags.join(', ');
+  $('tags-status').textContent = '';
+  $('tags-dialog').showModal();
+};
+$('tags-close').onclick = () => $('tags-dialog').close();
+$('tags-save').onclick = async () => {
+  if (!tagTarget || busy) return;
+  const target = tagTarget;
+  const tags = $('card-tags-input').value.split(',').map(tag => tag.trim()).filter(Boolean);
+  setBusy(true);
+  $('tags-save').disabled = true;
+  $('tags-status').textContent = 'Saving tags…';
+  try {
+    const updated = await api('/api/card-tags', {
+      method:'POST', body:JSON.stringify({cardId:target.id, version:target.version, tags}),
+    });
+    Object.assign(target, updated);
+    if (queue[0] === target) $('card-tags').textContent = updated.tags.join(' · ');
+    $('tags-dialog').close();
+    notice('Tags saved to Notion.');
+  } catch (error) { $('tags-status').textContent = error.message; }
+  finally { $('tags-save').disabled = false; setBusy(false); }
+};
+
 start();

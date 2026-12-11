@@ -143,3 +143,9 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   #notice { color: #f4d7a4; background: #261e13; border-color: #775d3b; }
   dialog::backdrop { background: #000b; }
 }
+
+#group-all, #groups-options .check-label { min-height:36px; }
+#groups-options { margin:0 0 16px; overflow-wrap:anywhere; }
+#groups-options h3 { margin-bottom:4px; }
+#groups-summary { align-self:center; text-align:right; overflow-wrap:anywhere; max-width:65%; }
+.tag-input { display:block; width:100%; padding:10px; background:var(--white); border:1px solid var(--line); color:var(--ink); border-radius:6px; }

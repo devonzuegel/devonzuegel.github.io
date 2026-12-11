@@ -2,6 +2,7 @@ import { auth, session, signInConfigured } from './auth.ts';
 import { Env, HttpError, body, hash, json, now } from './core.ts';
 import { nextDuePage, review } from './notion.ts';
 import { reminders, sendPush, validateSubscription } from './push.ts';
+import { groupOptions, groupsFor, updateCardTags } from './groups.ts';
 import { progress } from './progress.ts';
 async function handle(req: Request, e: Env) {
   const url = new URL(req.url), path = url.pathname;
@@ -14,11 +15,18 @@ async function handle(req: Request, e: Env) {
   if (path === '/api/session' && req.method === 'GET') return json({ csrf:s.csrf, notionReady:!!e.NOTION_TOKEN, pushKey:e.VAPID_PUBLIC_KEY || null });
   if (path === '/api/pending' && req.method === 'GET') return json((await e.DB.prepare("SELECT id,card_id AS cardId,rating,expected_version AS version FROM reviews WHERE state='pending' ORDER BY created_at LIMIT 50").all()).results);
   if (path === '/api/progress' && req.method === 'GET') return json(await progress(e));
+  if (path === '/api/groups' && req.method === 'GET') return json(await groupOptions(e));
+  if (path === '/api/card-tags' && req.method === 'POST') return json(await updateCardTags(e, await body(req)));
   if (path === '/api/cards' && req.method === 'GET') {
     const settings: any = await e.DB.prepare('SELECT * FROM settings WHERE id=1').first();
     const cursor = url.searchParams.get('cursor') || undefined;
     if (cursor && !/^[\w-]{1,100}$/.test(cursor)) throw new HttpError(400, 'Invalid queue cursor.');
-    return json(await nextDuePage(e, settings.timezone, new Date(), cursor));
+    const groups = url.searchParams.getAll('group');
+    if (groups.length > 100 || groups.some(group => group.length > 105)) throw new HttpError(400, 'Too many review groups.');
+    const at = new Date();
+    const matches = groups.length ? (item: Parameters<typeof groupsFor>[0]) =>
+      groupsFor(item).some(group => groups.includes(group)) : undefined;
+    return json(await nextDuePage(e, settings.timezone, at, cursor, matches));
   }
   if (path === '/api/review' && req.method === 'POST') return json(await review(e, await body(req)));
   if (path === '/api/settings' && req.method === 'GET') {
