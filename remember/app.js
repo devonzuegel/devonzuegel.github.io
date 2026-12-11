@@ -6,9 +6,10 @@ let syncPromise, prefetchedPage;
 let progressData, progressRequest = 0, historyDays = 30;
 const pendingPrefix = 'cards-review:';
 const groupDefaultsKey = 'sunshine-cards-default-groups';
-let defaultGroups = [];
+const initialGroup = 'auto:fundraise';
+let defaultGroups = [initialGroup];
 try {
-  const stored = JSON.parse(localStorage.getItem(groupDefaultsKey) || '[]');
+  const stored = JSON.parse(localStorage.getItem(groupDefaultsKey) || 'null');
   if (Array.isArray(stored)) defaultGroups = stored.filter(group => typeof group === 'string').slice(0, 100);
 } catch {}
 let activeGroups = [...defaultGroups], groupOptions, editingDefaults, tagTarget;
@@ -145,7 +146,7 @@ function fetchPage(after) {
 }
 function showGroupSummary() {
   $('groups-summary').textContent = activeGroups.length
-    ? activeGroups.map(key => groupOptions?.suggested.find(group => group.key === key)?.label ?? key.slice(key.indexOf(':') + 1)).join(', ')
+    ? activeGroups.map(key => groupOptions?.suggested.find(group => group.key === key)?.label ?? (key === initialGroup ? 'Esmeralda fundraise' : key.slice(key.indexOf(':') + 1))).join(', ')
     : 'All groups';
 }
 
