@@ -491,7 +491,8 @@ $('tags-save').onclick = async () => {
   finally { $('tags-save').disabled = false; setBusy(false); }
 };
 
-let libraryCards, libraryLoading = false, editorCard, editorSaving = false;
+let libraryCards, libraryLoading = false;
+const libraryDrafts = new Map();
 
 function showLibrary(open) {
   $('library-view').hidden = !open;
@@ -499,7 +500,6 @@ function showLibrary(open) {
   $('study-view').hidden = open || !$('progress-view').hidden;
   $('library-open').setAttribute('aria-expanded', String(open));
   $('library-open').textContent = open ? 'Back to review' : 'Library';
-  if (!open && $('card-editor').open) $('card-editor').close();
 }
 
 function drawLibrary() {
@@ -520,24 +520,11 @@ function drawLibrary() {
       [card.title, card.prompt, card.answer, ...card.groups, ...card.tags].join(' ').toLowerCase().includes(search);
   });
   $('library-status').textContent = `${visible.length} of ${libraryCards.length} cards`;
-  const rows = visible.map(card => {
-    const row = document.createElement('tr');
-    for (const value of [card.title, card.groups.join(', '), card.tags.join(', ') || '—', card.due?.slice(0, 10) ?? '—']) {
-      row.insertCell().textContent = value;
-    }
-    const edit = document.createElement('button');
-    edit.className = 'quiet';
-    edit.textContent = 'Edit';
-    edit.setAttribute('aria-label', `Edit ${card.title}`);
-    edit.onclick = () => openEditor(card);
-    row.insertCell().append(edit);
-    return row;
-  });
-  $('library-rows').replaceChildren(...rows);
+  $('library-rows').replaceChildren(...visible.map(libraryRow));
 }
 
 async function loadLibrary() {
-  if (libraryLoading) return;
+  if (libraryLoading || [...libraryDrafts.values()].some(draft => draft.saving)) return;
   libraryLoading = true;
   $('library-refresh').disabled = true;
   $('library-status').textContent = 'Loading cards from Notion…';
@@ -560,18 +547,6 @@ async function loadLibrary() {
   }
 }
 
-function openEditor(card) {
-  if (editorSaving) return;
-  editorCard = card;
-  $('editor-title').value = card.title;
-  $('editor-prompt').value = card.rawPrompt;
-  $('editor-answer').value = card.answer;
-  $('editor-tags').value = card.tags.join(', ');
-  $('editor-notion').href = card.url;
-  $('editor-status').textContent = '';
-  $('card-editor').showModal();
-}
-
 $('library-open').onclick = () => {
   const open = $('library-view').hidden;
   showLibrary(open);
@@ -583,40 +558,93 @@ $('library-open').onclick = () => {
 $('library-refresh').onclick = loadLibrary;
 $('library-search').oninput = drawLibrary;
 $('library-filter').onchange = drawLibrary;
-$('editor-close').onclick = () => $('card-editor').close();
-$('editor-form').onsubmit = async event => {
-  event.preventDefault();
-  if (editorSaving || !editorCard) return;
-  const card = editorCard;
-  const changes = {};
-  for (const field of ['title', 'prompt', 'answer']) {
-    const original = field === 'prompt' ? card.rawPrompt : card[field];
-    const value = $('editor-' + field).value;
-    if (value !== original) changes[field] = value;
+function libraryRow(card) {
+  const row = document.createElement('tr');
+  const draft = libraryDrafts.get(card.id) ?? {version:card.version, changes:{}, message:''};
+  const fields = [];
+  const save = document.createElement('button');
+  save.className = 'quiet';
+  save.textContent = 'Save';
+  save.setAttribute('aria-label', `Save changes to ${card.title}`);
+  const reset = document.createElement('button');
+  reset.className = 'quiet';
+  reset.textContent = 'Discard';
+  const status = document.createElement('div');
+  status.className = 'fine';
+  status.setAttribute('role', 'status');
+
+  function updateActions() {
+    const dirty = Object.keys(draft.changes).length > 0;
+    save.disabled = !dirty || Boolean(draft.saving);
+    reset.hidden = !dirty || Boolean(draft.saving);
+    status.textContent = draft.message;
+    for (const field of fields) field.disabled = Boolean(draft.saving);
   }
-  const tags = $('editor-tags').value.split(',').map(tag => tag.trim()).filter(Boolean);
-  if ($('editor-tags').value !== card.tags.join(', ')) changes.tags = tags;
-  if (!Object.keys(changes).length) { $('card-editor').close(); return; }
-  editorSaving = true;
-  $('editor-save').disabled = true;
-  $('editor-status').textContent = 'Saving to Notion…';
-  try {
-    const updated = await api('/api/card', {
-      method:'POST', body:JSON.stringify({cardId:card.id, version:card.version, ...changes}),
-    });
-    Object.assign(card, updated);
-    for (const item of queue) if (item.id === updated.id) Object.assign(item, updated);
-    prefetchedPage = null;
-    if (queue[0]?.id === updated.id) drawCard();
-    $('card-editor').close();
-    drawLibrary();
-    $('library-status').textContent += ' · Saved to Notion';
-  } catch (error) {
-    $('editor-status').textContent = error.message;
-  } finally {
-    editorSaving = false;
-    $('editor-save').disabled = false;
+
+  function addField(key, label, original) {
+    const field = document.createElement('textarea');
+    field.className = 'tag-input';
+    field.rows = key === 'answer' ? 3 : 2;
+    if (key !== 'tags') field.maxLength = 2000;
+    field.setAttribute('aria-label', `${label} for ${card.title}`);
+    field.value = draft.changes[key] ?? original;
+    field.oninput = () => {
+      if (field.value === original && draft.version === card.version) delete draft.changes[key];
+      else draft.changes[key] = field.value;
+      draft.message = '';
+      libraryDrafts.set(card.id, draft);
+      updateActions();
+    };
+    fields.push(field);
+    row.insertCell().append(field);
   }
-};
+
+  addField('title', 'Title', card.title);
+  addField('prompt', 'Prompt', card.rawPrompt);
+  addField('answer', 'Answer', card.answer);
+  row.insertCell().textContent = card.groups.join(', ');
+  addField('tags', 'Notion tags, separated by commas', card.tags.join(', '));
+  row.insertCell().textContent = card.due?.slice(0, 10) ?? '—';
+  const actions = row.insertCell();
+  const notion = document.createElement('a');
+  notion.href = card.url;
+  notion.target = '_blank';
+  notion.rel = 'noopener noreferrer';
+  notion.textContent = 'Notion ↗';
+  actions.append(save, reset, notion, status);
+  reset.onclick = () => { libraryDrafts.delete(card.id); row.replaceWith(libraryRow(card)); };
+  save.onclick = async () => {
+    if (draft.saving || libraryLoading) return;
+    const changes = {...draft.changes};
+    if (changes.tags !== undefined) changes.tags = changes.tags.split(',').map(tag => tag.trim()).filter(Boolean);
+    draft.saving = true;
+    draft.message = 'Saving…';
+    updateActions();
+    try {
+      const updated = await api('/api/card', {
+        method:'POST', body:JSON.stringify({cardId:card.id, version:draft.version, ...changes}),
+      });
+      Object.assign(card, updated);
+      const current = libraryCards.find(item => item.id === updated.id);
+      if (current) Object.assign(current, updated);
+      for (const item of queue) if (item.id === updated.id) Object.assign(item, updated);
+      prefetchedPage = null;
+      if (queue[0]?.id === updated.id) drawCard();
+      libraryDrafts.delete(card.id);
+      drawLibrary();
+      $('library-status').textContent += ' · Saved to Notion';
+    } catch (error) {
+      draft.message = error.status === 409
+        ? 'Card changed. Copy your edits, discard the draft, then refresh and try again.'
+        : error.message;
+    } finally {
+      draft.saving = false;
+      updateActions();
+      if (!row.isConnected && libraryDrafts.has(card.id)) drawLibrary();
+    }
+  };
+  updateActions();
+  return row;
+}
 
 start();

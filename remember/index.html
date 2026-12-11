@@ -13,9 +13,9 @@
   <link rel="icon" href="/remember/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/remember/icon-192.png">
   <script src="/remember/appearance.js?v=1"></script>
-  <link rel="stylesheet" href="/remember/styles.css?v=library-1">
+  <link rel="stylesheet" href="/remember/styles.css?v=inline-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=library-1"></script>
+  <script type="module" src="/remember/app.js?v=inline-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -77,7 +77,7 @@
         <p id="library-status" class="fine" role="status"></p>
         <div class="library-table-wrap" role="region" aria-label="Cards table" tabindex="0">
           <table class="library-table" aria-label="Cards">
-            <thead><tr><th scope="col">Card</th><th scope="col">Suggested groups</th><th scope="col">Notion tags</th><th scope="col">Due</th><th scope="col">Edit</th></tr></thead>
+            <thead><tr><th scope="col">Title</th><th scope="col">Prompt</th><th scope="col">Answer</th><th scope="col">Suggested groups</th><th scope="col">Notion tags</th><th scope="col">Due</th><th scope="col">Save</th></tr></thead>
             <tbody id="library-rows"></tbody>
           </table>
         </div>
@@ -155,18 +155,6 @@
     <input id="card-tags-input" type="text" class="tag-input">
     <p id="tags-status" role="status"></p>
     <button id="tags-save" class="button primary wide">Save tags to Notion</button>
-  </dialog>
-  <dialog id="card-editor" aria-labelledby="editor-heading">
-    <div class="dialog-heading"><h2 id="editor-heading">Edit card</h2><button id="editor-close" class="quiet" aria-label="Close card editor">✕</button></div>
-    <form id="editor-form" class="editor-fields">
-      <label>Title<input class="tag-input" id="editor-title" required maxlength="2000"></label>
-      <label>Prompt<textarea class="tag-input" id="editor-prompt" rows="2" maxlength="2000"></textarea></label>
-      <label>Answer<textarea class="tag-input" id="editor-answer" rows="4" maxlength="2000"></textarea></label>
-      <label>Notion tags<input class="tag-input" id="editor-tags" placeholder="Separate tags with commas"></label>
-      <a id="editor-notion" target="_blank" rel="noopener noreferrer">Open in Notion ↗</a>
-      <p id="editor-status" role="status"></p>
-      <button id="editor-save" class="button primary wide" type="submit">Save to Notion</button>
-    </form>
   </dialog>
   <noscript><p>Please enable JavaScript to review your cards.</p></noscript>
 </body>
