@@ -175,3 +175,9 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .library-pill.tag { background:#eae3f5; color:#4e356a; }
 :is([data-theme="black"], [data-theme="soft"]) .library-pill.suggested { background:#203828; color:#bce3c3; }
 :is([data-theme="black"], [data-theme="soft"]) .library-pill.tag { background:#382748; color:#e5ccff; }
+
+.library-tag-cell { min-width:125px; }
+.library-pill.tag { display:inline-flex; align-items:center; gap:4px; }
+.library-pills .tag-control { font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:999px; padding:2px 8px; }
+.library-pill .tag-control { border:0; padding:0 4px; font-size:16px; }
+.library-pills .tag-control:hover { text-decoration:underline; }

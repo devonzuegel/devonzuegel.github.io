@@ -589,14 +589,14 @@ function libraryRow(card) {
     save.disabled = !dirty || Boolean(draft.saving);
     reset.hidden = !dirty || Boolean(draft.saving);
     status.textContent = draft.message;
-    for (const field of fields) field.disabled = Boolean(draft.saving);
+    for (const field of [...fields, ...tagCell.querySelectorAll("button, input")]) field.disabled = Boolean(draft.saving);
   }
 
   function addField(key, label, original) {
     const field = document.createElement('textarea');
     field.className = 'tag-input';
     field.rows = key === 'answer' ? 3 : 2;
-    if (key !== 'tags') field.maxLength = 2000;
+    field.maxLength = 2000;
     field.setAttribute('aria-label', `${label} for ${card.title}`);
     field.value = draft.changes[key] ?? original;
     field.oninput = () => {
@@ -607,25 +607,84 @@ function libraryRow(card) {
       updateActions();
     };
     fields.push(field);
-    const cell = row.insertCell();
-    if (key === 'tags') {
-      const tags = value => value.split(',').map(tag => tag.trim()).filter(Boolean);
-      const preview = pills(tags(field.value), 'tag');
-      const oninput = field.oninput;
-      field.oninput = () => {
-        oninput();
-        preview.replaceChildren(...pills(tags(field.value), 'tag').children);
-      };
-      cell.append(preview);
-    }
-    cell.append(field);
+    row.insertCell().append(field);
   }
 
   addField('title', 'Title', card.title);
   addField('prompt', 'Prompt', card.rawPrompt);
   addField('answer', 'Answer', card.answer);
   row.insertCell().append(pills(card.groups, 'suggested'));
-  addField('tags', 'Notion tags, separated by commas', card.tags.join(', '));
+  const tagCell = row.insertCell();
+  tagCell.className = 'library-tag-cell';
+  function drawTags(focus = false) {
+    const tags = draft.changes.tags ?? card.tags;
+    const list = pills(tags, 'tag');
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'tag-control';
+    add.textContent = '+';
+    add.setAttribute('aria-label', 'Add Notion tag');
+
+    function changeTags(next) {
+      if (draft.version === card.version && JSON.stringify(next) === JSON.stringify(card.tags)) delete draft.changes.tags;
+      else draft.changes.tags = next;
+      draft.message = '';
+      libraryDrafts.set(card.id, draft);
+      drawTags(true);
+      updateActions();
+    }
+
+    for (const [i, pill] of [...list.children].entries()) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'tag-control';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', `Remove tag ${tags[i]}`);
+      remove.onclick = () => changeTags(tags.filter((_, index) => index !== i));
+      pill.append(remove);
+    }
+
+    add.onclick = () => {
+      const input = document.createElement('input');
+      input.className = 'tag-input';
+      input.placeholder = 'Tag name';
+      input.maxLength = 100;
+      input.setAttribute('aria-label', 'New Notion tag');
+      const confirm = document.createElement('button');
+      confirm.type = 'button';
+      confirm.className = 'tag-control';
+      confirm.textContent = 'Add';
+      confirm.onclick = () => {
+        const name = input.value.trim();
+        if (!name || name.includes(',')) {
+          input.setCustomValidity('Enter one tag name without commas.');
+          input.reportValidity();
+        } else if (tags.some(tag => tag.toLowerCase() === name.toLowerCase())) {
+          input.setCustomValidity('This tag is already on the card.');
+          input.reportValidity();
+        } else if (tags.length >= 30) {
+          input.setCustomValidity('Remove a tag before adding another.');
+          input.reportValidity();
+        } else changeTags([...tags, name]);
+      };
+      input.oninput = () => input.setCustomValidity('');
+      input.onkeydown = event => {
+        if (event.key === 'Enter') { event.preventDefault(); confirm.click(); }
+        if (event.key === 'Escape') { event.preventDefault(); drawTags(true); }
+      };
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'tag-control';
+      cancel.textContent = 'Cancel';
+      cancel.onclick = () => drawTags(true);
+      add.replaceWith(input, confirm, cancel);
+      input.focus();
+    };
+    list.append(add);
+    tagCell.replaceChildren(list);
+    if (focus) add.focus();
+  }
+  drawTags();
   row.insertCell().textContent = card.due?.slice(0, 10) ?? '—';
   const actions = row.insertCell();
   const notion = document.createElement('a');
@@ -638,7 +697,6 @@ function libraryRow(card) {
   save.onclick = async () => {
     if (draft.saving || libraryLoading) return;
     const changes = {...draft.changes};
-    if (changes.tags !== undefined) changes.tags = changes.tags.split(',').map(tag => tag.trim()).filter(Boolean);
     draft.saving = true;
     draft.message = 'Saving…';
     updateActions();
