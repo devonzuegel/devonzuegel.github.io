@@ -496,7 +496,7 @@ let libraryCards, libraryLoading = false;
 const libraryDrafts = new Map();
 let librarySort = 'card', libraryAscending = true;
 
-for (const key of ['card', 'due']) {
+for (const key of ['card', 'due', 'added', 'edited']) {
   $('library-sort-' + key).onclick = () => {
     libraryAscending = librarySort !== key || !libraryAscending;
     librarySort = key;
@@ -529,15 +529,17 @@ function drawLibrary() {
     return (!filter.value || scopes.includes(filter.value)) &&
       [card.title, card.prompt, card.answer, ...card.groups, ...card.tags].join(' ').toLowerCase().includes(search);
   });
-  for (const key of ['card', 'due']) {
+  for (const key of ['card', 'due', 'added', 'edited']) {
     $('library-sort-' + key).parentElement.setAttribute('aria-sort',
       librarySort === key ? (libraryAscending ? 'ascending' : 'descending') : 'none');
   }
   visible.sort((a, b) => {
     const byTitle = a.title.localeCompare(b.title);
     if (librarySort === 'card') return libraryAscending ? byTitle : -byTitle;
-    if (!a.due || !b.due) return Number(!a.due) - Number(!b.due) || byTitle;
-    return (libraryAscending ? 1 : -1) * a.due.localeCompare(b.due) || byTitle;
+    const field = { due:'due', added:'createdAt', edited:'version' }[librarySort];
+    const left = a[field], right = b[field];
+    if (!left || !right) return Number(!left) - Number(!right) || byTitle;
+    return (libraryAscending ? 1 : -1) * left.localeCompare(right) || byTitle;
   });
   $('library-status').textContent = `${visible.length} of ${libraryCards.length} cards`;
   $('library-rows').replaceChildren(...visible.map(libraryRow));
@@ -750,6 +752,13 @@ function libraryRow(card) {
   const actions = document.createElement('div');
   actions.className = 'library-row-actions';
   dueCell.append(actions);
+  for (const [label, timestamp] of [['Added', card.createdAt], ['Last edited', card.version]]) {
+    const cell = row.insertCell();
+    cell.dataset.label = label;
+    const date = new Date(timestamp);
+    cell.textContent = timestamp && Number.isFinite(date.getTime()) ? date.toLocaleDateString() : '—';
+    if (timestamp && Number.isFinite(date.getTime())) cell.title = date.toLocaleString();
+  }
   const notion = document.createElement('a');
   notion.href = card.url;
   notion.target = '_blank';
