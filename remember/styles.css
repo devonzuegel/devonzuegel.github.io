@@ -210,3 +210,9 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   .library-table td { display:block; padding:0; border:0; min-width:0; }
   .library-table td[data-label]::before { content:attr(data-label); display:block; color:var(--muted); font-size:11px; }
 }
+
+.card-sources { margin-top:12px; font-size:.75rem; line-height:1.55; color:var(--muted); overflow-wrap:anywhere; }
+.card-sources a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
+.card-sources a:hover { color:var(--ink); }
+.library-flag { margin-block:4px; font-size:.75rem; }
+.library-flag[aria-pressed="true"] { color:var(--ink); background:var(--line); border-radius:6px; padding:4px 7px; }

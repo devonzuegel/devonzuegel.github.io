@@ -6,7 +6,7 @@ import webpush from 'web-push';
 import worker from '../src/index.ts';
 import { hash, type Env } from '../src/core.ts';
 import { schedule, localClock } from '../src/schedule.ts';
-import { card, nextDuePage, review } from '../src/notion.ts';
+import { answerParts, card, nextDuePage, review, reviewFlag } from '../src/notion.ts';
 import { reminders, validateSubscription } from '../src/push.ts';
 import { progress } from '../src/progress.ts';
 const originalFetch = globalThis.fetch;
@@ -182,4 +182,36 @@ test('a card moved after acquiring a review lock is not written', async () => {
   };
   await assert.rejects(review(e,operation(p)),/not in this database/);
   assert.equal(writes,0); assert.equal(db.prepare('SELECT state FROM reviews').get()!.state,'conflict');
+});
+
+
+test('answer citations retain Notion hyperlinks outside the answer body', () => {
+  const href = 'https://example.org/model';
+  assert.deepEqual(answerParts([
+    { plain_text:'Answer<br /><br />Sources: ' },
+    { plain_text:'Model, page 2', href },
+    { plain_text:' · ' },
+    { text:{ content:'Investor deck', link:{ url:href + '#deck' } } },
+  ]), {
+    answer:'Answer',
+    sources:[{label:'Model, page 2', href}, {label:'Investor deck', href:href + '#deck'}],
+  });
+});
+
+test('flagged due cards cannot enter the queue or receive a new review', async () => {
+  const {e} = fixture();
+  const flagged = page(e);
+  Object.assign(flagged.properties, {Tags:{multi_select:[{name:reviewFlag}]}});
+  globalThis.fetch = async (_url, init) => {
+    if (init?.method === 'POST') {
+      const query = JSON.parse(init.body as string);
+      assert.deepEqual(query.filter.and[0], {property:'Tags', multi_select:{does_not_contain:reviewFlag}});
+      return Response.json({results:[flagged], has_more:false});
+    }
+    assert.notEqual(init?.method, 'PATCH');
+    return Response.json(flagged);
+  };
+  const queue = await nextDuePage(e, 'America/New_York', new Date('2026-09-27T13:00:00Z'));
+  assert.deepEqual(queue.cards, []);
+  await assert.rejects(review(e, operation(flagged)), /flagged for fact checking/);
 });

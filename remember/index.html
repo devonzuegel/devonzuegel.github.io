@@ -13,9 +13,9 @@
   <link rel="icon" href="/remember/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/remember/icon-192.png">
   <script src="/remember/appearance.js?v=1"></script>
-  <link rel="stylesheet" href="/remember/styles.css?v=library-scroll-1">
+  <link rel="stylesheet" href="/remember/styles.css?v=fact-check-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=priority-1"></script>
+  <script type="module" src="/remember/app.js?v=fact-check-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -49,7 +49,7 @@
         <article class="card" id="card">
           <div class="card-top"><span class="small-label">THINK IT OVER</span><span id="card-tags"></span></div>
           <h2 id="prompt" tabindex="-1"></h2>
-          <div id="answer-area" hidden><div class="answer-rule"><span class="small-label">THE ANSWER</span></div><div id="answer"></div></div>
+          <div id="answer-area" hidden><div class="answer-rule"><span class="small-label">THE ANSWER</span></div><div id="answer"></div><div id="answer-sources" class="card-sources" hidden></div></div>
           <div class="card-bottom"><span id="due-label"></span><a id="notion-link" target="_blank" rel="noopener noreferrer">Open in Notion ↗</a></div>
         </article>
         <div id="reveal-area"><button id="reveal" class="button primary wide">Reveal answer <span aria-hidden="true">↵</span></button><p class="hint">Take a moment to recall it before turning the card.</p></div>

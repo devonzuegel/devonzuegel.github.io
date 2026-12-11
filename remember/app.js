@@ -74,11 +74,30 @@ function setBusy(value) {
   busy = value;
   for (const el of document.querySelectorAll('#review button')) el.disabled = value;
 }
+const reviewFlag = 'Needs fact check';
+
+function drawSources(container, sources = []) {
+  container.replaceChildren();
+  container.hidden = !sources.length;
+  if (!sources.length) return;
+  container.append(sources.length === 1 ? 'Source: ' : 'Sources: ');
+  for (const [index, source] of sources.entries()) {
+    if (index) container.append(' · ');
+    const link = document.createElement('a');
+    link.href = source.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = source.label;
+    container.append(link);
+  }
+}
+
 function drawCard(focus = false) {
   if (!queue.length) return finish();
   const c = queue[0]; revealed = false;
   $('prompt').textContent = c.prompt;
   $('answer').textContent = c.answer || 'No answer yet. Add one in Notion before reviewing this card.';
+  drawSources($('answer-sources'), c.sources);
   $('tags-open').hidden = demo;
   $('card-tags').textContent = (c.tags || []).join(' · ');
   $('due-label').textContent = demo ? 'Sample card' : c.due ? 'Ready to revisit' : 'New to your practice';
@@ -157,7 +176,7 @@ function showGroupSummary() {
     : 'All groups';
 }
 
-async function loadQueue() {
+async function loadQueue(preserveProgress = false) {
   if (busy) return;
   setBusy(true); notice('');
   try {
@@ -179,7 +198,8 @@ async function loadQueue() {
       queue = page.cards;
       cursor = page.cursor;
     }
-    reviewed = 0; total = queue.length; drawCard();
+    if (preserveProgress !== true) reviewed = 0;
+    total = reviewed + queue.length; drawCard();
   } catch (error) { notice(error.message || 'Cannot reach your cards. Please try again.'); }
   finally { setBusy(false); }
 }
@@ -631,7 +651,7 @@ function libraryRow(card) {
     save.disabled = !dirty || Boolean(draft.saving);
     reset.hidden = !dirty || Boolean(draft.saving);
     status.textContent = draft.message;
-    for (const field of [...fields, ...tagCell.querySelectorAll("button, input")]) field.disabled = Boolean(draft.saving);
+    for (const field of [...fields, ...tagCell.querySelectorAll("button, input")]) field.disabled = Boolean(draft.saving) || (field.classList.contains('library-flag') && (draft.changes.tags ?? card.tags).length >= 30 && field.getAttribute('aria-pressed') === 'false');
   }
 
   function addField(cell, key, label, original) {
@@ -690,6 +710,10 @@ function libraryRow(card) {
   const answerCell = row.insertCell();
   answerCell.dataset.label = 'Answer';
   addField(answerCell, 'answer', 'Answer', card.answer);
+  const sources = document.createElement('div');
+  sources.className = 'card-sources';
+  drawSources(sources, card.sources);
+  answerCell.append(sources);
   const categories = row.insertCell();
   categories.dataset.label = 'Categories';
   categories.append(pills(card.groups, 'suggested'));
@@ -698,7 +722,19 @@ function libraryRow(card) {
   categories.append(tagCell);
   function drawTags(focus = false) {
     const tags = draft.changes.tags ?? card.tags;
-    const list = pills(tags, 'tag');
+    const flagged = tags.includes(reviewFlag);
+    const ordinaryTags = tags.filter(tag => tag !== reviewFlag);
+    const list = pills(ordinaryTags, 'tag');
+    const flag = document.createElement('button');
+    flag.type = 'button';
+    flag.className = 'quiet library-flag';
+    flag.setAttribute('aria-pressed', String(flagged));
+    flag.textContent = flagged ? '⚑ Needs fact check · Clear' : 'Flag for fact check';
+    flag.disabled = !flagged && tags.length >= 30;
+    flag.onclick = () => {
+      changeTags(flagged ? ordinaryTags : [...tags, reviewFlag]);
+      tagCell.querySelector('.library-flag').focus();
+    };
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'tag-control';
@@ -719,8 +755,8 @@ function libraryRow(card) {
       remove.type = 'button';
       remove.className = 'tag-control';
       remove.textContent = '×';
-      remove.setAttribute('aria-label', `Remove tag ${tags[i]}`);
-      remove.onclick = () => changeTags(tags.filter((_, index) => index !== i));
+      remove.setAttribute('aria-label', `Remove tag ${ordinaryTags[i]}`);
+      remove.onclick = () => changeTags(tags.filter(tag => tag !== ordinaryTags[i]));
       pill.append(remove);
     }
 
@@ -761,7 +797,7 @@ function libraryRow(card) {
       input.focus();
     };
     list.append(add);
-    tagCell.replaceChildren(list);
+    tagCell.replaceChildren(flag, list);
     if (focus) add.focus();
   }
   drawTags();
@@ -795,12 +831,17 @@ function libraryRow(card) {
       const updated = await api('/api/card', {
         method:'POST', body:JSON.stringify({cardId:card.id, version:draft.version, ...changes}),
       });
+      const flagChanged = card.tags.includes(reviewFlag) !== updated.tags.includes(reviewFlag);
       Object.assign(card, updated);
       const current = libraryCards.find(item => item.id === updated.id);
       if (current) Object.assign(current, updated);
       for (const item of queue) if (item.id === updated.id) Object.assign(item, updated);
       prefetchedPage = null;
-      if (queue[0]?.id === updated.id) drawCard();
+      if (flagChanged) {
+        queue = queue.filter(item => !item.tags.includes(reviewFlag));
+        drawCard();
+        void loadQueue(true);
+      } else if (queue[0]?.id === updated.id) drawCard();
       libraryDrafts.delete(card.id);
       drawLibrary();
       $('library-status').textContent += ' · Saved to Notion';

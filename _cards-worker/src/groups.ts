@@ -1,5 +1,5 @@
 import { HttpError, type Env } from './core.ts';
-import { card, notion } from './notion.ts';
+import { answerParts, card, notion, reviewFlag } from './notion.ts';
 
 const rules = [
   { key: 'auto:fundraise', label: 'Esmeralda fundraise', pattern: /\besmeralda numbers\b|\besmeralda\b.*\b(fundrais\w*|investor\w*|capitalization|equity|raise|irr)\b/i },
@@ -21,7 +21,8 @@ export function groupsFor(item: { title: string; prompt: string; tags: string[] 
 export async function groupOptions(env: Env) {
   const source = await notion(env, `data_sources/${env.NOTION_DATA_SOURCE}`);
   const tags: string[] = (source.properties?.Tags?.multi_select?.options ?? [])
-    .map((option: { name: string }) => option.name);
+    .map((option: { name: string }) => option.name)
+    .filter((name: string) => name !== reviewFlag);
   return { suggested: suggestedGroups, tags };
 }
 
@@ -82,6 +83,20 @@ export async function updateCard(env: Env, input: {
   if (page.last_edited_time !== version) throw new HttpError(409, 'This card changed. Refresh before editing it again.');
   const pending = await env.DB.prepare("SELECT id FROM reviews WHERE card_id=? AND state='pending'").bind(cardId).first();
   if (pending) throw new HttpError(409, 'This card has a pending review. Finish syncing before editing it.');
+  if (typeof input.answer === 'string') {
+    const {sources} = answerParts(page.properties?.Answer?.rich_text);
+    if (sources.length) {
+      const piece = (content: string, url?: string) => ({
+        type:'text', text:{content, ...(url ? {link:{url}} : {})},
+      });
+      properties.Answer = { rich_text: [
+        ...(input.answer ? [piece(input.answer)] : []), piece('\n\nSources: '),
+        ...sources.flatMap(({label, href}, index) => [
+          ...(index ? [piece(' · ')] : []), piece(label, href),
+        ]),
+      ] };
+    }
+  }
   const updated = card(await notion(env, path, 'PATCH', {properties}));
   const keys = groupsFor(updated);
   return {...updated, groups: suggestedGroups.filter(group => keys.includes(group.key)).map(group => group.label)};

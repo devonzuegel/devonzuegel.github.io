@@ -11,13 +11,32 @@ export async function notion(e: Env, path: string, method = 'GET', data?: unknow
   return response.json() as Promise<any>;
 }
 const plain = (values: any[] = []) => values.map(x=>x.plain_text ?? x.text?.content ?? '').join('').replace(/<br\s*\/?\s*>/gi, '\n');
+export const reviewFlag = 'Needs fact check';
+
+export function answerParts(values: any[] = []) {
+  const full = plain(values);
+  const footer = /\n\s*Sources?:\s*/i.exec(full);
+  if (!footer) return {answer:full, sources:[]};
+  const sources = [];
+  let offset = 0;
+  for (const value of values) {
+    const label = plain([value]);
+    const href = value.href ?? value.text?.link?.url;
+    if (offset >= footer.index + footer[0].length && typeof href === 'string' && /^https?:\/\//i.test(href)) {
+      sources.push({label, href});
+    }
+    offset += label.length;
+  }
+  return sources.length ? {answer:full.slice(0, footer.index).trimEnd(), sources} : {answer:full, sources};
+}
+
 export function card(page: any) {
   const p = page.properties;
   const interval = p['Interval (days)']?.number ?? null, ease = p.Ease?.number ?? null;
   return {
     id: page.id, version: page.last_edited_time, createdAt: page.created_time, title: plain(p.Card?.title),
     rawPrompt: plain(p.Prompt?.rich_text),
-    prompt: plain(p.Prompt?.rich_text) || plain(p.Card?.title), answer: plain(p.Answer?.rich_text),
+    prompt: plain(p.Prompt?.rich_text) || plain(p.Card?.title), ...answerParts(p.Answer?.rich_text),
     due: p.Due?.date?.start ?? null, interval, ease,
     tags: (p.Tags?.multi_select ?? []).map((x: any)=>x.name),
     url: `https://www.notion.so/${page.id.replaceAll('-', '')}`,
@@ -31,11 +50,14 @@ export async function dueCards(e: Env, timezone: string, at = new Date(), cursor
   const cutoff = new Date(Math.max(at.getTime(), Date.parse(`${day}T23:59:59.999Z`))).toISOString();
   const result = await notion(e, `data_sources/${e.NOTION_DATA_SOURCE}/query`, 'POST', {
     page_size: 50, ...(cursor ? { start_cursor: cursor } : {}),
-    filter: { or: [{ property:'Due', date:{ is_empty:true } }, { property:'Due', date:{ on_or_before:cutoff } }] },
+    filter: { and: [
+      { property:'Tags', multi_select:{ does_not_contain:reviewFlag } },
+      { or: [{ property:'Due', date:{ is_empty:true } }, { property:'Due', date:{ on_or_before:cutoff } }] },
+    ] },
     sorts: [{ property:'Due', direction:'ascending' }],
   });
   // Date-only cards are due at local midnight; timestamps must actually have passed.
-  const cards = result.results.map(card).filter((c: ReturnType<typeof card>) => !c.due || (c.due.length === 10 ? c.due <= day : Date.parse(c.due) <= at.getTime()));
+  const cards = result.results.map(card).filter((c: ReturnType<typeof card>) => !c.tags.includes(reviewFlag) && (!c.due || (c.due.length === 10 ? c.due <= day : Date.parse(c.due) <= at.getTime())));
   return { cards, cursor: result.has_more ? result.next_cursor : null };
 }
 export async function nextDuePage(e: Env, timezone: string, at = new Date(), cursor?: string, matches?: (item: ReturnType<typeof card>) => boolean) {
@@ -63,7 +85,9 @@ export async function review(e: Env, input: any) {
   }
   if (!operation) {
     if (page.last_edited_time !== version) throw new HttpError(409, 'This card changed. Refresh your queue before rating it again.');
-    const current = card(page), result = schedule(current.interval, current.ease, rating);
+    const current = card(page);
+    if (current.tags.includes(reviewFlag)) throw new HttpError(409, 'This card is flagged for fact checking.');
+    const result = schedule(current.interval, current.ease, rating);
     const properties = {
       Due: { date:{ start:result.due } }, 'Last Reviewed':{ date:{ start:result.reviewed } },
       'Interval (days)':{ number:result.interval }, Ease:{ number:result.ease },
