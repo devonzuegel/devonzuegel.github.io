@@ -148,7 +148,6 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .library-filters { display:grid; grid-template-columns: 2fr 1fr; gap:12px; margin-top:16px; }
 .library-filters label { font-size:13px; color:var(--muted); }
 .library-filters .tag-input { margin-top:5px; min-height:44px; font:inherit; }
-.library-table-wrap { overflow-x:auto; }
 .library-table { width:100%; border-collapse:collapse; font-size:13px; }
 .library-table th, .library-table td { padding:10px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
 .library-table th { color:var(--muted); white-space:nowrap; }
@@ -184,7 +183,6 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 
 .shell:has(#library-view:not([hidden])) { max-width:none; padding-inline:clamp(16px, 3vw, 48px); }
 #main:has(#library-view:not([hidden])) { max-width:none; }
-.library-table-wrap { max-height:65vh; overflow:auto; }
 .library-table { min-width:0; table-layout:fixed; }
 .library-table thead th { position:sticky; top:0; background:var(--paper); z-index:1; }
 .library-table th:nth-child(1) { width:26%; }
@@ -203,7 +201,6 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   .library-tag-cell:is(:hover,:focus-within) .tag-control { opacity:1; }
 }
 @media (max-width:700px) {
-  .library-table-wrap { max-height:none; overflow:visible; }
   .library-table { display:block; }
   .library-table thead, .library-table tbody { display:block; }
   .library-table thead tr { display:flex; flex-wrap:wrap; gap:4px 16px; }
