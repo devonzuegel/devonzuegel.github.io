@@ -1,4 +1,4 @@
-import { attendanceTiming, clockLabel } from "./shared/event-timing.js?v=20261215-attendance";
+import { attendanceTiming, clockLabel, wallTime } from "./shared/event-timing.js?v=20261215-attendance";
 import { sharedNoteFor, sharedNotesFor } from "./shared/shared-notes.js";
 import { bindWeatherStrip, weatherMarkup, weatherWindow } from "./shared/weather-strip.js?v=20261123-comfort";
 import { concertWeather } from "./shared/weather-forecast.js";
@@ -544,8 +544,11 @@ function dataSourceNotes(e) {
 function attendanceMarkup(event) {
   const timing = attendanceTiming(event);
   if (!timing) return '<p class="attendance-estimate">Arrival and end estimates need a listed start or doors time.</p>';
-  const nextDay = (time) => new Date(time).getUTCDate() !== Number(event.date.slice(-2)) ? " next day" : "";
-  const label = (time) => clockLabel(time) + nextDay(time);
+  const midnight = wallTime(event.date, "00:00");
+  const label = (time) => {
+    const day = Math.floor((time - midnight) / 86400000);
+    return clockLabel(time) + (day < 0 ? " previous day" : day > 0 ? " next day" : "");
+  };
   return `<p class="attendance-estimate">Estimated crowd arrival ${label(timing.arrival)} · estimated end ${label(timing.end)} (~${timing.duration} hr)${timing.publishedEnd === null ? "" : " · listed end " + label(timing.publishedEnd)}</p>`;
 }
 function rowTimes(e) {
