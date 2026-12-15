@@ -8,7 +8,7 @@ function showStartupError() {
 }
 const timeout = setTimeout(showStartupError, 20000);
 try {
-  await import("../app.js?v=20261215-arrival-windows");
+  await import("../app.js?v=20261215-published-timing");
 } catch (error) {
   console.error("Concert Tracker startup failed:", error);
   showStartupError();

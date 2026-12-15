@@ -112,3 +112,14 @@ test("arrival advice separates early dance events, seated shows and short live s
  assert.deepEqual(window({...zeyzey,title:"Sunset Show"}),["7:45pm","8pm"]);
  assert.deepEqual(window({...zeyzey,time:"23:00",venue:{name:"Club Space"}}),["12am","12:45am"]);
 });
+
+test("Club Space Terrace uses its published marathon end", async () => {
+ const {attendanceTiming,clockLabel} = await import("../shared/event-timing.js");
+ const event={date:"2026-12-18",time:"23:00",timeKind:"doors",metro:"miami",
+   timezone:"America/New_York",venue:{name:"Club Space",room:"Terrace"},
+   genres:["Electronic"],endAt:"2026-12-19T20:00:00Z"};
+ const timing=attendanceTiming(event);
+ assert.equal(timing.usePublishedEnd,true);
+ assert.equal(clockLabel(timing.end),"3pm");
+ assert.equal(attendanceTiming({...event,endAt:null}).usePublishedEnd,false);
+});

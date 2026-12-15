@@ -287,6 +287,37 @@ export function parseVenue(venue, html, now = new Date(), { venues = [] } = {}) 
       }
       break;
     }
+    case "club-space-terrace": {
+      const script = $("script").toArray().map(node => $(node).text())
+        .find(value => value.trimStart().startsWith("window.__SSR__="));
+      if (!script) break;
+      const {feed} = JSON.parse(script.trim().slice("window.__SSR__=".length).replace(/;$/, ""));
+      const localClock = new Intl.DateTimeFormat("en-GB", {
+        timeZone: venue.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      });
+      for (const show of feed?.events || []) {
+        if (show.type !== "show" || show.room !== "Terrace" || !/^[a-z0-9-]+$/.test(show.id)) continue;
+        const start = new Date(show.start);
+        const end = new Date(show.end);
+        if (!show.start || !Number.isFinite(+start)) continue;
+        add({
+          title: show.title,
+          date: dayInZone(start, venue.timezone),
+          time: localClock.format(start),
+          timeKind: "doors",
+          startAt: start.toISOString(),
+          endAt: +end > +start ? end.toISOString() : null,
+          room: "Terrace",
+          artists: clean(show.title).split(/\s+\+\s+/),
+          genres: ["Electronic"],
+          url: abs("/shows/" + show.id),
+          ticketUrl: show.url,
+          image: show.image,
+          status: show.status,
+        });
+      }
+      break;
+    }
     case "1015-folsom":
       $("article.calendar-row").each((_, node) => {
         const row = $(node);

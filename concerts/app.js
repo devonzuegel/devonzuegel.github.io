@@ -1,4 +1,4 @@
-import { attendanceTiming, clockLabel, wallTime } from "./shared/event-timing.js?v=20261215-arrival-windows";
+import { attendanceTiming, clockLabel, wallTime } from "./shared/event-timing.js?v=20261215-published-timing";
 import { sharedNoteFor, sharedNotesFor } from "./shared/shared-notes.js";
 import { bindWeatherStrip, weatherMarkup, weatherWindow } from "./shared/weather-strip.js?v=20261123-comfort";
 import { concertWeather } from "./shared/weather-forecast.js";
@@ -552,7 +552,7 @@ function attendanceMarkup(event, detailed = false) {
   const window = timing.arrivalFrom === timing.arrivalTo
     ? label(timing.arrivalFrom)
     : label(timing.arrivalFrom) + "–" + label(timing.arrivalTo);
-  const summary = `<p class="attendance-estimate"><strong>Suggested arrival ${window}</strong> · estimated end ${label(timing.end)} (~${timing.duration} hr)${timing.publishedEnd === null ? "" : " · listed end " + label(timing.publishedEnd)}</p>`;
+  const summary = `<p class="attendance-estimate"><strong>Suggested arrival ${window}</strong> · ${timing.usePublishedEnd ? "listed end " + label(timing.end) : "estimated end " + label(timing.end) + " (~" + timing.duration + " hr)" + (timing.publishedEnd === null ? "" : " · listed end " + label(timing.publishedEnd))}</p>`;
   if (!detailed) return summary;
   const evidence = timing.evidence.map(({name, url}) =>
     `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)} ↗</a>`).join(" · ");

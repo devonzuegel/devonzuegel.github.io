@@ -516,6 +516,15 @@
     "sourceNote": "Public Explore listings with music-related descriptions. Curated discovery, not all Partiful events."
   },
   {
+    "id": "19hz-venue-j3d92o",
+    "name": "Club Space",
+    "metro": "miami",
+    "locality": "Miami",
+    "timezone": "America/New_York",
+    "url": "https://www.clubspace.com/shows",
+    "parser": "club-space-terrace"
+  },
+  {
     "id": "19hz-miami",
     "name": "19hz Miami / South Florida",
     "url": "https://19hz.info/eventlisting_Miami.php",

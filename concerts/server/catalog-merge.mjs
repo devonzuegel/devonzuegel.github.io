@@ -32,7 +32,10 @@ export function mergeCatalogEvents(events) {
       continue;
     }
     const candidates = official.filter(
-      (other) => other.date === event.date && sameVenue(event, other),
+      (other) => other.date === event.date && (sameVenue(event, other) ||
+        (other.metro === event.metro && other.venue?.room === "Terrace" &&
+          other.venue.id === "19hz-venue-j3d92o" && event.venue?.id === other.venue.id &&
+          !event.venue.room)),
     );
     const matches = candidates.filter((other) => {
       const ticket = ticketIdentity(event.ticketUrl);
@@ -73,6 +76,9 @@ export function mergeCatalogEvents(events) {
       continue;
     }
     const target = mergeEventRecords(replacements.get(matches[0].id) || matches[0], event);
+    if (matches[0].venue?.room === "Terrace" && matches[0].venue?.id === "19hz-venue-j3d92o") {
+      target.showTime = null;
+    }
     replacements.set(target.id, target);
   }
   return mergeEvents(

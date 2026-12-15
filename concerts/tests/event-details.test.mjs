@@ -25,3 +25,15 @@ test("door time is distinct from show time and unrelated links are not followed"
   const {patch,links}=detailPage(event,'<article><h1>HAMDI</h1>Doors open 9:30 pm</article><a href="https://example.org">Buy tickets</a>',event.ticketUrl);
   assert.equal(patch.timeKind,"doors");assert.equal(patch.time,"21:30");assert.deepEqual(links,[]);
 });
+
+test("upgrades doors-only records from an explicitly labeled venue showtime", async () => {
+  const listed = {...event, time:"21:00", timeKind:"doors", doorsTime:"21:00",
+    sourceId:"audio", venue:{id:"audio"}, sources:[{name:"Audio",url:event.ticketUrl}]};
+  const upgraded = await enrichDetails(listed, async () =>
+    "<article><h1>HAMDI</h1><p>Show starts at 10pm</p></article>");
+  assert.equal(upgraded.doorsTime,"21:00");
+  assert.equal(upgraded.showTime,"22:00");
+  assert.equal(upgraded.time,"22:00");
+  assert.deepEqual(await enrichDetails(listed, async () =>
+    structured("HAMDI","2026-10-03T21:00:00-07:00")),listed);
+});

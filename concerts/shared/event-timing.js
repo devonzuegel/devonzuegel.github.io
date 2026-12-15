@@ -137,10 +137,13 @@ export function attendanceTiming(event) {
     arrivalFrom = Math.min(arrivalFrom, latest);
     arrivalTo = Math.min(arrivalTo, latest);
   }
+  const terrace = metro === "miami" && /^club space(?: miami| terrace)?$/.test(venue) &&
+    (/terrace/i.test(event.venue?.room || "") || /terrace/i.test(venue));
+  const usePublishedEnd = terrace && publishedEnd !== null;
   const duration = festival ? 7 : club ? (guide?.duration ?? 5) : 2;
   return {
     start: startEstimate, arrivalFrom, arrivalTo, reason: recommendation.reason,
     evidence: recommendation.evidence || [],
-    end: startEstimate + duration * HOUR, publishedEnd, duration,
+    end: usePublishedEnd ? publishedEnd : startEstimate + duration * HOUR, publishedEnd, duration, usePublishedEnd,
   };
 }

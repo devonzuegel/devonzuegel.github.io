@@ -3,7 +3,7 @@ import { clean, parseLabeledTimes } from "./parsers.mjs";
 import { localToISO, normalize } from "../shared/core.js";
 
 const ticketHosts = /(^|\.)(tixr\.com|axs\.com|eventbrite\.com|ticketmaster\.com|seetickets\.us|dice\.fm|etix\.com|ticketweb\.com)$/i;
-export function detailPage(event, html, url) {
+export function detailPage(event, html, url, {explicitTimesOnly = false} = {}) {
   const $ = cheerio.load(html);
   const objects = [];
   function walk(value) {
@@ -21,7 +21,7 @@ export function detailPage(event, html, url) {
     return a && b && (a === b || a.startsWith(b + " ") || b.startsWith(a + " "));
   };
   const patch = {};
-  for (const item of objects) {
+  for (const item of explicitTimesOnly ? [] : objects) {
     if (!sameName(item.name) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(item.startDate || "")) continue;
     let date = item.startDate.slice(0, 10), time = item.startDate.slice(11, 16);
     if (/(Z|[+-]\d{2}:?\d{2})$/.test(item.startDate)) {
@@ -39,14 +39,14 @@ export function detailPage(event, html, url) {
   }
   // Only use explicitly labelled times in the event's main content, never site-wide hours.
   const heading = $("h1").first();
-  if (!patch.time && sameName(heading.text())) {
+  if (sameName(heading.text())) {
     const content = heading.closest('article,[itemtype$="Event"]').first();
     if (content.length) {
       const body = content.clone();
       body.find("h1,script,style,nav,footer").remove();
       const times = parseLabeledTimes(body.text());
       const time = times.showTime || times.doorsTime;
-      if (time) Object.assign(patch, times, {time,timeKind:times.showTime?"show":"doors",startAt:localToISO(event.date,time,event.timezone)});
+      if (times.showTime || (time && !patch.time)) Object.assign(patch, times, {time,timeKind:times.showTime?"show":"doors",startAt:localToISO(event.date,time,event.timezone)});
     }
   }
   const links = [];
@@ -62,7 +62,19 @@ export function detailPage(event, html, url) {
 }
 
 export async function enrichDetails(event, fetchPage) {
-  if (event.time) return event;
+  const doorsOnly = !event.showTime && !!(event.doorsTime || (event.time && event.timeKind === "doors"));
+  if (event.time && !doorsOnly) return event;
+  if (doorsOnly) {
+    const source = event.sources?.[0];
+    if (!source?.url || event.sourceId !== event.venue?.id) return event;
+    try {
+      const {patch} = detailPage(event, await fetchPage(source.url), source.url, {explicitTimesOnly:true});
+      if (patch.showTime) {
+        return {...event, ...patch, doorsTime:patch.doorsTime || event.doorsTime || event.time, sources:[...event.sources, {name:"Venue showtime", url:source.url}]};
+      }
+    } catch { /* Preserve doors when the venue page is unavailable. */ }
+    return event;
+  }
   const queue = [...new Set([event.ticketUrl, event.sources?.[0]?.url].filter(Boolean))];
   const visited = new Set();
   let result = {...event};
