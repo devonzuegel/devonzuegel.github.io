@@ -20,3 +20,16 @@ test('address geocoder rejects ambiguous results and mismatched addresses or cit
  assert.equal(matchAddress(venue,[{...m,matchedAddress:'620 HOWARD ST, SAN FRANCISCO'}]),null);
  assert.equal(matchAddress(venue,[{...m,addressComponents:{city:'OAKLAND'}}]),null);
 });
+
+test('lookup handles Queens street numbers and a city embedded in the full address',()=>{
+ const venue={address:'52-19 Flushing Avenue, Maspeth, NY 11378'};
+ const match={matchedAddress:'52-19 FLUSHING AVE, MASPETH, NY, 11378',addressComponents:{city:'MASPETH'},coordinates:{x:-73.914,y:40.715}};
+ assert.equal(matchAddress(venue,[match]),match);
+});
+
+test('east coast pins fill known aliases but refuse conflicting streets',()=>{
+ const knockdown=enrichVenue({name:'Knockdown Center',address:'52-19 Flushing Avenue 1, Queens, NY 11378'},'nyc');
+ assert.ok(Number.isFinite(knockdown.lat));
+ assert.ok(Number.isFinite(enrichVenue({name:'The Ground at Club Space'},'miami').lat));
+ assert.equal(enrichVenue({name:'Domicile',address:'6391 NW 2nd Ave, Miami'},'miami').lat,undefined);
+});

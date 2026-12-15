@@ -8,7 +8,7 @@ import { planMarkup } from "./shared/concert-plan.js?v=20261124-compact-plan";
 import {sharedListLink,setListMetadata} from "./shared/list-metadata.js?v=20261122-ranges";
 import { manageLists, chooseConcertList, sharedListTimestamp } from "./shared/share-lists.js?v=20261124-compact-plan";
 import { listDateError, listDateLabel } from "./shared/list-dates.js";
-import { enrichEventVenue, mergeVenueRecords } from "./shared/venue-profiles.js?v=20261215-time-filter";
+import { enrichEventVenue, mergeVenueRecords } from "./shared/venue-profiles.js?v=20261215-east-coast-pins";
 import { ActionHistory } from "./shared/action-history.js";
 import qrcode from "./vendor/qrcode.mjs";
 import { syncLink, parseSyncLink } from "./shared/qr-sync.js";
