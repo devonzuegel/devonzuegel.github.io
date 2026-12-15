@@ -1,3 +1,4 @@
+import { attendanceTiming, wallTime } from "./event-timing.js?v=20261215-attendance";
 import { mergeEventRecords, sameShowTitle, performerName } from "./event-merge.js";
 import { enrichFromDatasets, sameVenue } from "./enrichment.js?v=20261003-sources";
 export const DEFAULT_CITIES = [
@@ -269,12 +270,18 @@ export function filterEvents(
 ) {
   const enabled = (filters.cities || DEFAULT_CITIES).filter((c) => c.enabled);
   const q = normalize(filters.query);
+  const latestStart = wallTime("1970-01-01", filters.latestStart);
   let result = events.filter((e) => {
+    if (latestStart !== null) {
+      const timing = attendanceTiming(e);
+      const midnight = wallTime(e.date, "00:00");
+      if (!timing || timing.start - midnight > latestStart) return false;
+    }
     const a = assessment(fields, e.id);
     if (Number(filters.distanceRadius) > 0) {
       const center = DISTANCE_CENTERS.find(c => c.id === filters.distanceCenter) || (filters.cities || []).find(c => c.id === filters.distanceCenter);
       const distance = distanceMiles(e.venue, center);
-      if (distance === null || distance > Number(filters.distanceRadius)) return false;
+      if (distance !== null && distance > Number(filters.distanceRadius)) return false;
     }
     if (filters.tab === "hidden") {
       return (

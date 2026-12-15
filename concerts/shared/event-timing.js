@@ -48,3 +48,23 @@ export function clockLabel(value) {
   const minute = date.getUTCMinutes();
   return (hour % 12 || 12) + (minute ? ":" + String(minute).padStart(2, "0") : "") + (hour < 12 ? "am" : "pm");
 }
+
+// Planning estimates are independent of the advertised end. They describe
+// typical attendance, not a last-entry deadline or a promised set time.
+export function attendanceTiming(event) {
+  const {start, end: publishedEnd, doors} = eventTiming(event);
+  if (start === null) return null;
+
+  const hour = new Date(start).getUTCHours();
+  const electronic = event.genres?.some(genre => /electronic|house|techno|trance|dance|drum and bass/i.test(genre));
+  const club = /\bnight\s*club\b/i.test(event.venue?.name || "") ||
+    (electronic && (hour >= 21 || hour < 4));
+  const festival = event.eventType === "festival";
+  const startEstimate = start + (doors ? 0.5 * HOUR : 0);
+  const publishedDoors = wallTime(event.date, event.doorsTime);
+  const arrival = festival || club
+    ? (doors ? start : startEstimate) + (festival ? 1 : 1.5) * HOUR
+    : Math.max(publishedDoors ?? -Infinity, doors ? start + 0.25 * HOUR : start - 0.25 * HOUR);
+  const duration = festival ? 7 : club ? 5 : 2;
+  return {start: startEstimate, arrival, end: startEstimate + duration * HOUR, publishedEnd, duration};
+}

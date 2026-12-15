@@ -1,3 +1,4 @@
+import { attendanceTiming, clockLabel } from "./shared/event-timing.js?v=20261215-attendance";
 import { sharedNoteFor, sharedNotesFor } from "./shared/shared-notes.js";
 import { bindWeatherStrip, weatherMarkup, weatherWindow } from "./shared/weather-strip.js?v=20261123-comfort";
 import { concertWeather } from "./shared/weather-forecast.js";
@@ -7,7 +8,7 @@ import { planMarkup } from "./shared/concert-plan.js?v=20261124-compact-plan";
 import {sharedListLink,setListMetadata} from "./shared/list-metadata.js?v=20261122-ranges";
 import { manageLists, chooseConcertList, sharedListTimestamp } from "./shared/share-lists.js?v=20261124-compact-plan";
 import { listDateError, listDateLabel } from "./shared/list-dates.js";
-import { enrichEventVenue, mergeVenueRecords } from "./shared/venue-profiles.js?v=20261123-miami-locations";
+import { enrichEventVenue, mergeVenueRecords } from "./shared/venue-profiles.js?v=20261215-time-filter";
 import { ActionHistory } from "./shared/action-history.js";
 import qrcode from "./vendor/qrcode.mjs";
 import { syncLink, parseSyncLink } from "./shared/qr-sync.js";
@@ -50,7 +51,7 @@ import {
   valueAt,
   youtubeVideoID,
   mergeEvents,
-} from "./shared/core.js?v=20261123-plan2";
+} from "./shared/core.js?v=20261215-time-filter";
 import { ClientStore } from "./shared/client-store.js?v=20261123-sync-recovery";
 import { searchArchive } from "./shared/archive.js";
 let pendingQRSync = parseSyncLink(location.hash);
@@ -139,6 +140,7 @@ const state = {
   size: "any",
   distanceRadius: "any",
   distanceCenter: "sf",
+  latestStart: "",
   sort: "date",
   personalized: true,
   matches: false,
@@ -175,7 +177,7 @@ if (!sharedListId) {
   const params = new URLSearchParams(location.search);
   const range = { from: params.get("from"), to: params.get("to") };
   if (!listDateError(range)) {
-    Object.assign(state, range, { preset: "custom", tab: "discover", query: "", genre: "any", venue: "any", size: "any", distanceRadius: "any", matches: false });
+    Object.assign(state, range, { preset: "custom", tab: "discover", query: "", genre: "any", venue: "any", size: "any", distanceRadius: "any", latestStart: "", matches: false });
     state.calendarMonth = range.from.slice(0, 7);
   }
 }
@@ -218,6 +220,7 @@ function persistUI() {
     personalized,
     distanceRadius,
     distanceCenter,
+    latestStart,
   } = state;
   try {
     localStorage.setItem(
@@ -238,6 +241,7 @@ function persistUI() {
         personalized,
         distanceRadius,
         distanceCenter,
+        latestStart,
       }),
     );
   } catch {}
@@ -445,9 +449,12 @@ function renderControls() {
       SIZE_BUCKETS.map((x) => [x[0], x[1]]),
       state.size,
     )}</select></label></div><div class="distance-filter">
+      <label>Starts by <input id="latest-start" type="time" value="${esc(state.latestStart)}"></label>
+      ${state.latestStart ? button("clear-latest-start", "Clear time", "small-button") : ""}
+      ${state.latestStart ? "<small>Venue local time. Uses an estimate when only doors are listed; unknown starts are hidden.</small>" : ""}
       <label>Distance <select id="distance-radius" aria-label="Maximum distance">${opts([["any", "Any distance"], ...[5,10,25,50,100,200].map(n => [String(n), "Within " + n + " miles"])], state.distanceRadius)}</select></label>
       <label>from <select id="distance-center" aria-label="Distance measured from">${opts([...DISTANCE_CENTERS, ...cities().filter(c => !DISTANCE_CENTERS.some(d => d.id === c.id))].map(c => [c.id,c.name]), state.distanceCenter)}</select></label>
-      ${state.distanceRadius !== "any" ? '<small>Straight-line distance. Events without map coordinates are excluded. Other city filters still apply.</small>' : ""}
+      ${state.distanceRadius !== "any" ? '<small>Straight-line distance. Events without map coordinates are included. Other city filters still apply.</small>' : ""}
     </div>`;
   if (sharedListId) {
     $("#search").placeholder = "Search artists or venues";
@@ -533,6 +540,13 @@ function secondaryMarkup(provenance, field = "") {
 function dataSourceNotes(e) {
   const conflicts=e.dataConflicts||[];
   return `${Object.entries(e.provenance||{}).filter(([,p])=>p.secondary).map(([field,p])=>`<p class="secondary-source"><strong>${esc(field.replace("venue.","Venue "))}</strong> · ${secondaryMarkup({[field]:p})}${esc(p.match||"Matched from another dataset")}</p>`).join("")}${conflicts.length ? `<p class="source-conflict">Sources disagree on ${esc([...new Set(conflicts.map(c=>c.field.replace('venue.','venue ')))].join(', '))}. Check the original listing. ${[...new Map(conflicts.flatMap(c=>c.sources||[]).map(s=>[s.url,s])).values()].map(s=>`<a href="${esc(safeURL(s.url))}" target="_blank" rel="noopener">${esc(s.name)} ↗</a>`).join(' · ')}</p>` : ''}`;
+}
+function attendanceMarkup(event) {
+  const timing = attendanceTiming(event);
+  if (!timing) return '<p class="attendance-estimate">Arrival and end estimates need a listed start or doors time.</p>';
+  const nextDay = (time) => new Date(time).getUTCDate() !== Number(event.date.slice(-2)) ? " next day" : "";
+  const label = (time) => clockLabel(time) + nextDay(time);
+  return `<p class="attendance-estimate">Estimated crowd arrival ${label(timing.arrival)} · estimated end ${label(timing.end)} (~${timing.duration} hr)${timing.publishedEnd === null ? "" : " · listed end " + label(timing.publishedEnd)}</p>`;
 }
 function rowTimes(e) {
   const doors = e.doorsTime || (e.timeKind === "doors" ? e.time : null);
@@ -634,7 +648,7 @@ function row(e, prediction = null) {
     match = spotifyMatch(e, listening());
   if (a.hidden)
     return `<article class="event-row hidden-event-row" data-event-id="${esc(e.id)}"><span class="hidden-event-date">${e.date ? dateLabel(e.date, { month: "short", day: "numeric" }) : "TBA"}</span>${button("open", esc(e.title), "hidden-event-title", `data-id="${esc(e.id)}" title="${esc(e.title)}"`)}<span class="hidden-event-venue">${esc(e.venue.name)}</span><span class="hidden-event-label">Not interested</span>${button("restore", icon("restore") + "Restore", "hidden-event-restore", `data-id="${esc(e.id)}" aria-label="Restore ${esc(e.title)}" title="Remove ‘Not interested’ and expand this concert"`)}</article>`;
-  return `<article class="event-row${a.saved ? " saved-event-row" : ""}" data-event-id="${esc(e.id)}"><div class="event-date"><span class="day">${e.date ? dateLabel(e.date, { weekday: "short" }) : "TBA"}</span><strong>${e.date ? Number(e.date.slice(8)) : "—"}</strong><span class="time">${e.endDate ? "Through " + dateLabel(e.endDate, { month: "short", day: "numeric" }) : rowTimes(e)}</span></div><div class="event-main">${e.image ? `<img class="event-art" src="${esc(safeURL(e.image))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="event-art fallback" aria-hidden="true">${esc(e.title[0])}</div>`}<div class="event-copy" style="min-width:0">${button("open", esc(e.title), "event-title", `data-id="${esc(e.id)}"`)}${
+  return `<article class="event-row${a.saved ? " saved-event-row" : ""}" data-event-id="${esc(e.id)}"><div class="event-date"><span class="day">${e.date ? dateLabel(e.date, { weekday: "short" }) : "TBA"}</span><strong>${e.date ? Number(e.date.slice(8)) : "—"}</strong><span class="time">${e.endDate ? "Through " + dateLabel(e.endDate, { month: "short", day: "numeric" }) : rowTimes(e)}</span></div><div class="event-main">${e.image ? `<img class="event-art" src="${esc(safeURL(e.image))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="event-art fallback" aria-hidden="true">${esc(e.title[0])}</div>`}<div class="event-copy" style="min-width:0">${button("open", esc(e.title), "event-title", `data-id="${esc(e.id)}"`)}${attendanceTiming(e) ? attendanceMarkup(e) : ""}${
     e.artists?.length > 1
       ? `<p class="supporting">Lineup: ${esc(
           e.artists
@@ -1318,7 +1332,7 @@ function openDetail(id, listen = false) {
     a = assessment(store.fields, id),
     match = spotifyMatch(e, listening());
   $("#detail-root").innerHTML =
-    `<div class="scrim" data-action="close-detail"></div><section class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title"><header class="detail-top"><div class="detail-top-meta"><h2 id="detail-title" class="detail-title">${esc(e.title)}</h2><div class="detail-date">${icon("calendar")}${eventDateLabel(e)} · ${esc(timeLabel(e))} · ${esc(e.timezone === "America/Los_Angeles" ? "Pacific time" : e.timezone === "America/New_York" ? "Eastern time" : e.timezone)}${secondaryMarkup(e.provenance,"time")}</div><div class="detail-venue">${icon("pin")}${esc(e.venue.name)} · ${esc(e.venue.locality || city.name)}</div></div><div class="detail-top-actions">${button("share-concert", "Copy link", "secondary", `data-id="${esc(id)}"`)}${icoButton("close-detail", "close", "Close concert")}</div></header><div class="detail-body"><div id="detail-interest-status">${interestStatusMarkup(id, a.hidden)}</div><div class="event-tags">${match ? `<span class="spotify-tag">${icon("spotify")}${esc(listeningContext(match))}</span>` : ""}${e.status !== "scheduled" ? `<span class="status-tag">${esc(e.status)}</span>` : ""}</div>${e.missingFromFeed ? '<p class="detail-warning">No longer listed by the source. Check for updates.</p>' : ""}<div class="detail-buttons">${planBtn(e)}<a class="primary" href="${esc(safeURL(e.ticketUrl))}" target="_blank" rel="noopener noreferrer">${icon("ticket")}Tickets ${icon("external")}</a>${button("detail-save", icon("bookmark") + `<span class="detail-action-label">${a.saved ? "Saved" : "Save"}</span>`, "secondary", `data-id="${esc(id)}" aria-pressed="${a.saved}" aria-label="Save concert" aria-keyshortcuts="s" title="Toggle saved (S)"`)}${button("hide", icon("hide") + `<span class="detail-action-label">Not interested</span>`, "secondary detail-hide", `data-id="${esc(id)}" aria-label="Mark not interested" aria-keyshortcuts="n" title="Not interested (N)" ${a.hidden ? "hidden" : ""}`)}${icoButton("export-one", "calendar", "Export to calendar", `data-id="${esc(id)}"`, "secondary")}</div>${sharedNoteSection(e)}<section class="detail-section concert-weather" id="concert-weather"><h3>Weather during the show</h3><div id="weather-content" aria-live="polite"><p class="media-notice">Loading hourly forecast…</p></div></section><section class="detail-section" id="listen-section">${e.artists?.length > 12 ? `<details class="festival-lineup"><summary>Choose an artist · ${e.artists.length} acts</summary>` : ""}<div class="detail-artist-row"><div class="artist-tabs">${(e.artists?.length ? e.artists : [{ name: e.title }]).map((a, i) => button("artist", esc(a.name), `artist-tab ${i === 0 ? "active" : ""}`, `data-artist="${esc(a.name)}"`)).join("")}</div><div class="detail-genres">${e.genres?.map((g) => `<span class="genre-tag">${esc(g)}</span>`).join("") || ""}</div></div>${e.artists?.length > 12 ? "</details>" : ""}<div id="detail-artist-background" class="detail-artist-background"></div><div id="player" class="player"></div><div class="media-mode">${[
+    `<div class="scrim" data-action="close-detail"></div><section class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title"><header class="detail-top"><div class="detail-top-meta"><h2 id="detail-title" class="detail-title">${esc(e.title)}</h2><div class="detail-date">${icon("calendar")}${eventDateLabel(e)} · ${esc(timeLabel(e))} · ${esc(e.timezone === "America/Los_Angeles" ? "Pacific time" : e.timezone === "America/New_York" ? "Eastern time" : e.timezone)}${secondaryMarkup(e.provenance,"time")}</div><div class="detail-venue">${icon("pin")}${esc(e.venue.name)} · ${esc(e.venue.locality || city.name)}</div></div><div class="detail-top-actions">${button("share-concert", "Copy link", "secondary", `data-id="${esc(id)}"`)}${icoButton("close-detail", "close", "Close concert")}</div></header><div class="detail-body"><div id="detail-interest-status">${interestStatusMarkup(id, a.hidden)}</div><div class="event-tags">${match ? `<span class="spotify-tag">${icon("spotify")}${esc(listeningContext(match))}</span>` : ""}${e.status !== "scheduled" ? `<span class="status-tag">${esc(e.status)}</span>` : ""}</div>${e.missingFromFeed ? '<p class="detail-warning">No longer listed by the source. Check for updates.</p>' : ""}<div class="detail-buttons">${planBtn(e)}<a class="primary" href="${esc(safeURL(e.ticketUrl))}" target="_blank" rel="noopener noreferrer">${icon("ticket")}Tickets ${icon("external")}</a>${button("detail-save", icon("bookmark") + `<span class="detail-action-label">${a.saved ? "Saved" : "Save"}</span>`, "secondary", `data-id="${esc(id)}" aria-pressed="${a.saved}" aria-label="Save concert" aria-keyshortcuts="s" title="Toggle saved (S)"`)}${button("hide", icon("hide") + `<span class="detail-action-label">Not interested</span>`, "secondary detail-hide", `data-id="${esc(id)}" aria-label="Mark not interested" aria-keyshortcuts="n" title="Not interested (N)" ${a.hidden ? "hidden" : ""}`)}${icoButton("export-one", "calendar", "Export to calendar", `data-id="${esc(id)}"`, "secondary")}</div>${attendanceMarkup(e)}${sharedNoteSection(e)}<section class="detail-section concert-weather" id="concert-weather"><h3>Weather during the show</h3><div id="weather-content" aria-live="polite"><p class="media-notice">Loading hourly forecast…</p></div></section><section class="detail-section" id="listen-section">${e.artists?.length > 12 ? `<details class="festival-lineup"><summary>Choose an artist · ${e.artists.length} acts</summary>` : ""}<div class="detail-artist-row"><div class="artist-tabs">${(e.artists?.length ? e.artists : [{ name: e.title }]).map((a, i) => button("artist", esc(a.name), `artist-tab ${i === 0 ? "active" : ""}`, `data-artist="${esc(a.name)}"`)).join("")}</div><div class="detail-genres">${e.genres?.map((g) => `<span class="genre-tag">${esc(g)}</span>`).join("") || ""}</div></div>${e.artists?.length > 12 ? "</details>" : ""}<div id="detail-artist-background" class="detail-artist-background"></div><div id="player" class="player"></div><div class="media-mode">${[
       ["live", "Live performances"],
       ["full", "Full sets"],
       ["all", "All music"],
@@ -1981,6 +1995,13 @@ document.addEventListener("click", async (e) => {
         );
         break;
       }
+      case "clear-latest-start":
+        state.latestStart = "";
+        state.limit = 60;
+        renderControls();
+        renderResults();
+        $("#latest-start").focus();
+        break;
       case "date-range":
         openRangePicker(
           el,
@@ -2390,6 +2411,13 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", async (e) => {
   const el = e.target;
+  if (el.id === "latest-start") {
+    state.latestStart = el.value;
+    state.limit = 60;
+    renderControls();
+    renderResults();
+    $("#latest-start").focus();
+  }
   if (el.id === "distance-radius" || el.id === "distance-center") {
     state[el.id === "distance-radius" ? "distanceRadius" : "distanceCenter"] = el.value;
     state.limit = 60;

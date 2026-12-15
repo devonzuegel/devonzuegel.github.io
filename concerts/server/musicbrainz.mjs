@@ -57,21 +57,31 @@ export async function venueReference(venue) {
 export async function enrichVenueReferences(events) {
   const deadline=Date.now()+60000;
   const lookedUp=new Map();
+  const geocoded=new Map();
+  const pinFromAddress = async (venue, metro) => {
+    if ((Number.isFinite(venue.lat) && Number.isFinite(venue.lng)) || !venue.address) return venue;
+    const key=JSON.stringify([metro,venue.locality,venue.address]);
+    if(!geocoded.has(key)) geocoded.set(key,geocodeVenue(venue,metro).catch(()=>venue));
+    const result=await geocoded.get(key);
+    if(!Number.isFinite(result.lat) || !Number.isFinite(result.lng)) return venue;
+    return {...venue,lat:result.lat,lng:result.lng,locationApproximate:result.locationApproximate,
+      locationSource:result.locationSource,provenance:{...venue.provenance,coordinates:result.provenance?.coordinates}};
+  };
   const output=[];
   for(const event of events) {
-    const v=event.venue;
     if(Date.now()>deadline){output.push(event);continue;}
-    if(!v || (v.description && v.address && Number.isFinite(v.lat) && Number.isFinite(v.lng))) {output.push(event);continue;}
+    const v=event.venue ? await pinFromAddress(event.venue,event.metro) : null;
+    if(!v || (v.description && v.address && Number.isFinite(v.lat) && Number.isFinite(v.lng))) {output.push(v ? {...event,venue:v} : event);continue;}
     const key=JSON.stringify([event.metro,v.name,v.locality,v.room]);
     if(!lookedUp.has(key)) lookedUp.set(key,await venueReference(v).catch(()=>null));
     const extra=lookedUp.get(key);
-    if(!extra){output.push({...event,venue:await geocodeVenue(v,event.metro).catch(()=>v)});continue;}
+    if(!extra){output.push({...event,venue:v});continue;}
     const venue={...v,provenance:{...v.provenance}};
     for(const field of ['description','address','lat','lng']) if((venue[field]==null || venue[field]==='') && extra[field]!=null && extra[field]!=='') {
       venue[field]=extra[field];
       venue.provenance[field]={secondary:true,sources:[{name:'MusicBrainz',url:extra.source}],match:'Unique exact venue name and city; room matches excluded'};
     }
-    output.push({...event,venue:await geocodeVenue(venue,event.metro).catch(()=>venue)});
+    output.push({...event,venue:await pinFromAddress(venue,event.metro)});
   }
   return output;
 }

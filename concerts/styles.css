@@ -4459,7 +4459,7 @@ summary.month-heading:focus-visible {
 
 .distance-filter { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin-top:12px; color:var(--muted); font-size:14px; }
 .distance-filter label { display:flex; align-items:center; gap:8px; }
-.distance-filter select { max-width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--white); color:inherit; font:inherit; }
+.distance-filter select, .distance-filter input[type="time"] { max-width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--white); color:inherit; font:inherit; }
 .distance-filter small { font-size:12px; }
 
 .shared-past-shows {
@@ -4606,3 +4606,5 @@ button.plan-event:focus-visible { z-index: 1; }
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 72%, transparent);
 }
 .weather-feels-read { color: color-mix(in srgb, var(--weather-air) 80%, var(--muted)); }
+
+.attendance-estimate { margin: 4px 0; color: var(--muted); font-size: 12px; }

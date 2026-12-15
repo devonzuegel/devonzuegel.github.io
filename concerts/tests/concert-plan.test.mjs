@@ -85,3 +85,13 @@ test('all plan days share the full local-hour range across midnight', () => {
  assert.match(markup, /data-id="one"[^>]*--start:4;/);
  assert.match(markup, /data-id="late"[^>]*--start:5\.5;/);
 });
+
+test("attendance estimates show a likely overnight end independently of the published end", async () => {
+ const { attendanceTiming, clockLabel } = await import("../shared/event-timing.js");
+ const timing = attendanceTiming({date:"2026-11-28",time:"22:00",genres:["House"],
+   timezone:"America/Los_Angeles",endAt:"2026-11-29T09:00Z"});
+ assert.equal(clockLabel(timing.arrival),"11:30pm");
+ assert.equal(clockLabel(timing.publishedEnd),"1am");
+ assert.equal(clockLabel(timing.end),"3am");
+ assert.equal(timing.duration,5);
+});
