@@ -49,22 +49,98 @@ export function clockLabel(value) {
   return (hour % 12 || 12) + (minute ? ":" + String(minute).padStart(2, "0") : "") + (hour < 12 ? "am" : "pm");
 }
 
-// Planning estimates are independent of the advertised end. They describe
-// typical attendance, not a last-entry deadline or a promised set time.
+// These schedules inform recommendations, not predictions of a particular
+// crowd or headliner. Keep the venue rules scoped to comparable dance nights.
+const clubGuides = [
+  {
+    venue: /^zey\s*zey(?: miami)?$/,
+    metro: "miami",
+    minutes: [60, 120],
+    duration: 4,
+    reason: "ZeyZey dance nights can start with a warm-up before the featured set.",
+    evidence: [
+      { name: "ZeyZey’s BAYNK schedule", url: "https://shotgun.live/fr/events/zeyzey-presents-baynk" },
+      { name: "ZeyZey’s showcase schedule", url: "https://shotgun.live/en/events/zeyzey-presents-etp-miami-music-week-showcase" },
+    ],
+  },
+  {
+    venue: /^1015\s+folsom(?: nightclub)?$/,
+    metro: "sf",
+    minutes: [60, 120],
+    duration: 5,
+    reason: "Attendees report headliners often playing after midnight. Check your ticket’s entry cutoff.",
+    evidence: [
+      { name: "1015 Folsom entry policy", url: "https://1015.com/about" },
+      { name: "1015 Folsom attendee reports", url: "https://www.reddit.com/r/AskSF/comments/1ah6fpz/" },
+    ],
+  },
+  {
+    venue: /^club space(?: miami| terrace)?$/,
+    metro: "miami",
+    minutes: [60, 105],
+    duration: 5,
+    reason: "A later arrival can skip the opening stretch. Terrace sets may run much later; your ticket’s entry window takes priority.",
+    evidence: [{ name: "Club Space Terrace schedule", url: "https://www.clubspace.com/" }],
+  },
+  {
+    venue: /^nowadays$/,
+    metro: "nyc",
+    minutes: [60, 120],
+    duration: 5,
+    reason: "The overnight party builds after opening. Check set times and the entry window on your ticket.",
+    evidence: [{ name: "Nowadays hours and entry", url: "https://nowadays.nyc/about/" }],
+    only: /^nonstop\b/i,
+  },
+];
+
 export function attendanceTiming(event) {
   const {start, end: publishedEnd, doors} = eventTiming(event);
   if (start === null) return null;
 
+  const title = event.title || "";
+  const venue = (event.venue?.name || "").trim().toLowerCase();
+  const metro = event.venue?.metro || event.metro;
   const hour = new Date(start).getUTCHours();
-  const electronic = event.genres?.some(genre => /electronic|house|techno|trance|dance|drum and bass/i.test(genre));
-  const club = /\bnight\s*club\b/i.test(event.venue?.name || "") ||
-    (electronic && (hour >= 21 || hour < 4));
+  const electronic = [...(event.genres || []), ...(event.sourceGenres || [])]
+    .some(genre => /electronic|house|techno|trance|dance|drum and bass|jungle/i.test(genre));
+  const djSet = /\bdj set\b/i.test(title);
+  const layout = event.venue?.layout || "";
+  const seated = (/\bseated\b/i.test(layout) && !/\bstanding\b/i.test(layout)) ||
+    /\b(seated|recital|symphony|philharmonic|orchestra|opera|classical|chamber music)\b/i.test(
+      [title, venue, ...(event.genres || [])].filter(Boolean).join(" "),
+    );
+  const liveFormat = /\b(sunset show|listening session|in concert|live band)\b/i.test(title) ||
+    /\(live\)/i.test(title);
+  const guide = clubGuides.find(item => item.metro === metro && item.venue.test(venue) &&
+    (!item.only || item.only.test(title)) && (electronic || djSet || (!event.genres?.length && (hour >= 21 || hour < 4))));
   const festival = event.eventType === "festival";
+  const shortShow = publishedEnd !== null && publishedEnd - start <= 2 * HOUR;
+  const club = !festival && !seated && !liveFormat && !shortShow &&
+    (guide || djSet || /\bnight\s*club\b/.test(venue) ||
+      (electronic && (hour >= 21 || hour < 4)));
+  const listedDoors = wallTime(event.date, event.doorsTime);
   const startEstimate = start + (doors ? 0.5 * HOUR : 0);
-  const publishedDoors = wallTime(event.date, event.doorsTime);
-  const arrival = festival || club
-    ? (doors ? start : startEstimate) + (festival ? 1 : 1.5) * HOUR
-    : Math.max(publishedDoors ?? -Infinity, doors ? start + 0.25 * HOUR : start - 0.25 * HOUR);
-  const duration = festival ? 7 : club ? 5 : 2;
-  return {start: startEstimate, arrival, end: startEstimate + duration * HOUR, publishedEnd, duration};
+  const recommendation = festival
+    ? { minutes: [0, 30], reason: "Opening-window fallback. Use the stage schedule if you’re going for a specific act." }
+    : club
+      ? guide || { minutes: [45, 90], reason: "For a dance night, this gives the floor time to fill. Check set times and your ticket’s entry cutoff." }
+      : seated
+        ? { minutes: doors ? [0, 15] : [-30, -15], reason: doors ? "Arrive near doors and check the performance time so you can be seated before it starts." : "Allow time for entry and finding your seat before the performance.",
+            evidence: [{ name: "Chamber Orchestra of New York arrival guidance", url: "https://chamberorchestraofnewyork.org/faq/" }] }
+        : { minutes: doors ? [0, 30] : [-15, 0], reason: doors ? "The first set time is unconfirmed. Arriving soon after doors is the safer bet." : "Arrive around showtime if you want to catch the opening act or first set." };
+  const anchor = club || festival ? (listedDoors ?? start) : start;
+  let [arrivalFrom, arrivalTo] = recommendation.minutes.map(minutes =>
+    Math.max(listedDoors ?? -Infinity, anchor + minutes * 60000));
+  if (club && publishedEnd !== null) {
+    // Leave at least a half hour of the published event window.
+    const latest = Math.max(anchor, publishedEnd - HOUR / 2);
+    arrivalFrom = Math.min(arrivalFrom, latest);
+    arrivalTo = Math.min(arrivalTo, latest);
+  }
+  const duration = festival ? 7 : club ? (guide?.duration ?? 5) : 2;
+  return {
+    start: startEstimate, arrivalFrom, arrivalTo, reason: recommendation.reason,
+    evidence: recommendation.evidence || [],
+    end: startEstimate + duration * HOUR, publishedEnd, duration,
+  };
 }

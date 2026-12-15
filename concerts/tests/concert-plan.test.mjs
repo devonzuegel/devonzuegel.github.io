@@ -90,8 +90,25 @@ test("attendance estimates show a likely overnight end independently of the publ
  const { attendanceTiming, clockLabel } = await import("../shared/event-timing.js");
  const timing = attendanceTiming({date:"2026-11-28",time:"22:00",genres:["House"],
    timezone:"America/Los_Angeles",endAt:"2026-11-29T09:00Z"});
- assert.equal(clockLabel(timing.arrival),"11:30pm");
+ assert.equal(clockLabel(timing.arrivalFrom),"10:45pm");
+ assert.equal(clockLabel(timing.arrivalTo),"11:30pm");
  assert.equal(clockLabel(timing.publishedEnd),"1am");
  assert.equal(clockLabel(timing.end),"3am");
  assert.equal(timing.duration,5);
+});
+
+test("arrival advice separates early dance events, seated shows and short live sets", async () => {
+ const { attendanceTiming, clockLabel } = await import("../shared/event-timing.js");
+ const zeyzey = {title:"Party Pupils",date:"2027-01-02",time:"20:00",metro:"miami",
+   venue:{name:"ZeyZey"},genres:["Electronic"],timezone:"America/New_York"};
+ const window = event => {
+   const {arrivalFrom,arrivalTo} = attendanceTiming(event);
+   return [clockLabel(arrivalFrom),clockLabel(arrivalTo)];
+ };
+ assert.deepEqual(window(zeyzey),["9pm","10pm"]);
+ assert.ok(attendanceTiming(zeyzey).evidence.length);
+ assert.deepEqual(window({...zeyzey,title:"Orchestra",genres:["Classical"]}),["7:30pm","7:45pm"]);
+ assert.deepEqual(window({...zeyzey,endAt:"2027-01-03T02:30:00Z"}),["7:45pm","8pm"]);
+ assert.deepEqual(window({...zeyzey,title:"Sunset Show"}),["7:45pm","8pm"]);
+ assert.deepEqual(window({...zeyzey,time:"23:00",venue:{name:"Club Space"}}),["12am","12:45am"]);
 });

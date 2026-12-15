@@ -8,7 +8,7 @@ function showStartupError() {
 }
 const timeout = setTimeout(showStartupError, 20000);
 try {
-  await import("../app.js?v=20261215-east-coast-pins");
+  await import("../app.js?v=20261215-arrival-windows");
 } catch (error) {
   console.error("Concert Tracker startup failed:", error);
   showStartupError();
