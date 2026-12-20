@@ -274,3 +274,27 @@ test('review and library round-trip opaque Notion cursors across pages', async (
     assert.equal((await worker.fetch(new Request(url, {headers}), e)).status, 400);
   }
 });
+
+import { updateCard } from '../src/groups.ts';
+test('importance in Notion controls both suggested intervals and confirmed writes', async () => {
+  for (const [importance, days] of [['High',15], ['Medium',20], ['Low',30]] as const) {
+    const {e}=fixture(), p=page(e);
+    p.properties['Interval (days)'].number=8;
+    const writes=notionMock(p);
+    const input={cardId:p.id, version:p.last_edited_time};
+    assert.equal(card(p).importance,'Medium');
+    await assert.rejects(updateCard(e,{...input,importance:'urgent'}), /importance/);
+    const saved=await updateCard(e,{...input,importance});
+    assert.equal(saved.importance,importance);
+    assert.equal(saved.next.good,days);
+    assert.equal(saved.next.again,10/1440);
+    assert.equal(saved.answer,card(page(e)).answer);
+    assert.equal(saved.interval,8);
+    const op=operation(p);
+    const result=await review(e,op);
+    assert.equal(result.interval,days);
+    assert.equal(Date.parse(result.due)-Date.parse(result.reviewed),days*86400000);
+    assert.deepEqual(await review(e,op),result);
+    assert.equal(writes(),2);
+  }
+});

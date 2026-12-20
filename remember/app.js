@@ -532,7 +532,7 @@ $('tags-save').onclick = async () => {
 let libraryCards, libraryLoading = false;
 const libraryDrafts = new Map();
 const libraryEditPrefix = 'sunshine-library-edit:';
-const libraryFields = ['title', 'prompt', 'answer', 'tags'];
+const libraryFields = ['title', 'prompt', 'answer', 'tags', 'importance'];
 let libraryRetryTimer;
 let reconnecting = false;
 
@@ -680,11 +680,12 @@ $('library-toast-action').onclick = () => {
 };
 
 function editableValue(card, field) {
+  if (field === 'importance') return card.importance ?? 'Medium';
   return field === 'prompt' ? card.rawPrompt : card[field];
 }
 
 let reviewEditId;
-const reviewEditFields = ['title', 'prompt', 'answer'];
+const reviewEditFields = ['title', 'prompt', 'answer', 'importance'];
 function updateReviewEditControls() {
   const saving = Boolean(libraryDrafts.get(queue[0]?.id)?.saving);
   for (const button of document.querySelectorAll('#review [data-rating]')) button.disabled = busy || saving;
@@ -989,6 +990,17 @@ function libraryRow(card) {
   const cardCell = row.insertCell();
   addField(cardCell, 'title', 'Title', card.title);
   addField(cardCell, 'prompt', 'Prompt', card.rawPrompt);
+  const importance = document.createElement('select');
+  importance.className = 'library-importance';
+  importance.setAttribute('aria-label', 'Importance for ' + card.title);
+  importance.title = 'High shortens intervals by about 25%. Low lengthens them by about 50%.';
+  for (const value of ['High', 'Medium', 'Low']) importance.add(new Option(value + ' importance', value));
+  importance.value = draft.changes.importance ?? editableValue(card, 'importance');
+  importance.onchange = () => {
+    stageLibraryEdit(card, draft, 'importance', importance.value);
+    void saveLibraryDraft(card.id);
+  };
+  cardCell.append(importance);
   const answerCell = row.insertCell();
   answerCell.dataset.label = 'Answer';
   addField(answerCell, 'answer', 'Answer', card.answer);
@@ -1112,6 +1124,7 @@ function libraryRow(card) {
   let displayedGroups = JSON.stringify(card.groups);
   draft.render = () => {
     updateActions();
+    importance.value = draft.changes.importance ?? editableValue(card, 'importance');
     for (const [key, {field, fit}] of fields) {
       const value = draft.changes[key] ?? editableValue(card, key);
       if (field.value !== value) {

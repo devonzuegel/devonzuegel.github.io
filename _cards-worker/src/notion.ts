@@ -1,5 +1,5 @@
 import { Env, HttpError } from './core.ts';
-import { localClock, ratings, schedule } from './schedule.ts';
+import { isImportance, localClock, ratings, schedule } from './schedule.ts';
 export async function notion(e: Env, path: string, method = 'GET', data?: unknown) {
   if (!e.NOTION_TOKEN) throw new HttpError(503, 'Notion is not connected yet.');
   let response: Response;
@@ -32,15 +32,17 @@ export function answerParts(values: any[] = []) {
 
 export function card(page: any) {
   const p = page.properties;
+  const level = p.Importance?.select?.name;
+  const importance = isImportance(level) ? level : 'Medium';
   const interval = p['Interval (days)']?.number ?? null, ease = p.Ease?.number ?? null;
   return {
     id: page.id, version: page.last_edited_time, createdAt: page.created_time, title: plain(p.Card?.title),
     rawPrompt: plain(p.Prompt?.rich_text),
     prompt: plain(p.Prompt?.rich_text) || plain(p.Card?.title), ...answerParts(p.Answer?.rich_text),
-    due: p.Due?.date?.start ?? null, interval, ease,
+    due: p.Due?.date?.start ?? null, interval, ease, importance,
     tags: (p.Tags?.multi_select ?? []).map((x: any)=>x.name),
     url: `https://www.notion.so/${page.id.replaceAll('-', '')}`,
-    next: Object.fromEntries(ratings.map(r => [r, schedule(interval, ease, r).interval])),
+    next: Object.fromEntries(ratings.map(r => [r, schedule(interval, ease, r, undefined, importance).interval])),
   };
 }
 export async function dueCards(e: Env, timezone: string, at = new Date(), cursor?: string) {
@@ -87,7 +89,7 @@ export async function review(e: Env, input: any) {
     if (page.last_edited_time !== version) throw new HttpError(409, 'This card changed. Refresh your queue before rating it again.');
     const current = card(page);
     if (current.tags.includes(reviewFlag)) throw new HttpError(409, 'This card is flagged for fact checking.');
-    const result = schedule(current.interval, current.ease, rating);
+    const result = schedule(current.interval, current.ease, rating, undefined, current.importance);
     const properties = {
       Due: { date:{ start:result.due } }, 'Last Reviewed':{ date:{ start:result.reviewed } },
       'Interval (days)':{ number:result.interval }, Ease:{ number:result.ease },

@@ -293,3 +293,5 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .review-editor-fields textarea { resize:vertical; font:inherit; font-size:16px; }
 .review-editor-footer { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-top:16px; }
 .review-editor-footer p { margin:0; }
+.library-importance { width:auto; max-width:100%; min-height:32px; font-size:12px; color:var(--muted); padding:4px 6px; margin-top:8px; border-color:var(--line); }
+.review-editor-fields select { font-size:16px; }

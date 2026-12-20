@@ -1,3 +1,4 @@
+import { isImportance } from './schedule.ts';
 import { HttpError, type Env } from './core.ts';
 import { answerParts, card, notion, reviewFlag } from './notion.ts';
 
@@ -49,7 +50,7 @@ export async function updateCardTags(env: Env, input: {cardId?: unknown; version
 }
 
 export async function updateCard(env: Env, input: {
-  cardId?: unknown; version?: unknown; tags?: unknown; title?: unknown; prompt?: unknown; answer?: unknown;
+  cardId?: unknown; version?: unknown; tags?: unknown; title?: unknown; prompt?: unknown; answer?: unknown; importance?: unknown;
 }) {
   const {cardId, version, tags} = input;
   if (typeof cardId !== 'string' || !/^[\da-f-]{36}$/i.test(cardId) || typeof version !== 'string') {
@@ -60,6 +61,10 @@ export async function updateCard(env: Env, input: {
     throw new HttpError(400, 'Enter up to 30 tags, each 100 characters or fewer.');
   }
   const properties: Record<string, unknown> = {};
+  if (input.importance !== undefined) {
+    if (!isImportance(input.importance)) throw new HttpError(400, 'Choose High, Medium, or Low importance.');
+    properties.Importance = {select:{name:input.importance}};
+  }
   for (const [key, property, type, value] of [
     ['title', 'Card', 'title', input.title],
     ['prompt', 'Prompt', 'rich_text', input.prompt],
