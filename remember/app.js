@@ -1221,7 +1221,7 @@ start();
 // Topics and drafts stay outside the study queue until individually approved.
 const inbox = $('inbox'), inboxList = $('inbox-list'), inboxStatus = inbox.querySelector('[role=status]');
 let stage = 'topic', inboxItems = [], inboxLoad = 0;
-const stages = {topic:'Suggestions',draft:'Drafts',requested:'Requested'};
+const stages = {topic:'Suggestions',requested:'Requested',draft:'Drafts'};
 const inStage = key => inboxItems.filter(i => (i.state==='publishing'?'draft':i.state)===key);
 function badge(){
   const n = inboxItems.filter(i=>i.state!=='requested').length;
@@ -1256,14 +1256,21 @@ function drawInbox(){
     tab.onclick=()=>{stage=key;drawInbox()};
   }
   inboxStatus.textContent=!inStage(stage).length?'Nothing waiting here.':stage==='requested'?
-    'Queued for the next drafting pass.':stage==='topic'?'Choose what to draft. Suggestions stay until you decide.':'Only “Add to Library” creates a Notion card.';
+    'Queued for the next drafting pass.':stage==='topic'?'':'Only “Add to Library” creates a Notion card.';
   for(const item of inStage(stage)){
     const form=append(inboxList,'form');
     form.onsubmit=e=>e.preventDefault();
+    form.className='inbox-'+item.state;
+    const content=append(form,'div');
+    content.className='inbox-content';
+    const decisions=append(form,'div');
+    decisions.className='inbox-decisions';
+    const meta=append(content,'div');
+    meta.className='inbox-meta';
     const fields={};
-    function field(key,label,rows=0){
+    function field(key,label,rows=0,parent=content){
       if(key==='importance'){
-        const chips=append(form,'fieldset');
+        const chips=append(decisions,'fieldset');
         chips.className='importance-chips';
         append(chips,'legend',label);
         for(const level of ['High','Medium','Low']){
@@ -1277,7 +1284,7 @@ function drawInbox(){
         fields.importance=form.elements.namedItem('importance');
         return;
       }
-      const box=append(form,'label',label);
+      const box=append(parent,'label',label);
       const control=append(box,rows?'textarea':'input');
       if(rows)control.rows=rows;
       control.value=item[key]; fields[key]=control;
@@ -1287,19 +1294,38 @@ function drawInbox(){
       field('title','Title'); field('prompt','Question',2); field('answer','Answer',4);
       field('source','Source label');field('url','Source URL');
     } else {
-      append(form,'h3',item.title);
-      const ul=append(form,'ul');
+      append(content,'h3',item.title);
+      const ul=append(content,'ul');
       for(const line of item.outline.split('\n'))append(ul,'li',line);
     }
-    append(form,'p',item.reason);
+    append(content,'p',item.reason);
+    if(item.state==='topic'){
+      const tag=append(meta,'input');
+      tag.className='inbox-tag';
+      tag.setAttribute('aria-label','Tag');
+      tag.placeholder='Tag';
+      tag.value=item.tag;
+      tag.oninput=()=>{item.tag=tag.value};
+      fields.tag=tag;
+    }
     if(item.url.startsWith('https://')){
-      const link=append(form,'a',item.source+' ↗');link.href=item.url;link.target='_blank';link.rel='noreferrer';
+      const link=append(meta,'a',item.source+' ↗');link.href=item.url;link.target='_blank';link.rel='noreferrer';
     }
     if(['draft','topic'].includes(item.state)){
-      field('importance','Importance');field('tag','Tag');field('notes','Instructions, revisions or feedback (optional)',2);
+      field('importance','Importance');
+      if(item.state==='draft')field('tag','Tag',0,decisions);
+      const notes=append(decisions,'textarea');
+      notes.rows=2;
+      notes.placeholder='Add instructions or feedback…';
+      notes.setAttribute('aria-label','Instructions or feedback');
+      notes.value=item.notes;
+      notes.oninput=()=>{item.notes=notes.value};
+      fields.notes=notes;
       if(item.state==='topic'){
         const choices=["One-off — unlikely to need this again","Already know this","Less like this","More like this","Never suggest this topic"];
-        const group=append(form,'fieldset');
+        const group=append(decisions,'fieldset');
+        group.className='inbox-checks';
+        notes.before(group);
         append(group,'legend','Feedback');
         const lines=item.notes.split('\n');
         fields.notes.value=lines.filter(line=>!choices.includes(line)).join('\n');
@@ -1316,11 +1342,11 @@ function drawInbox(){
         fields.notes.oninput=syncNotes;
         group.oninput=syncNotes;
       }
-    } else append(form,'p',[item.importance,item.notes].filter(Boolean).join(' · '));
-    const result=append(form,'p');result.setAttribute('role','status');
-    const footer=append(form,'footer');
+    } else append(decisions,'p',[item.importance,item.notes].filter(Boolean).join(' · '));
+    const result=append(decisions,'p');result.setAttribute('role','status');
+    const footer=append(decisions,'footer');
     function action(key,label,primary=false){
-      const button=append(footer,'button',label);button.type='button';button.className=primary?'button primary':'quiet';
+      const button=append(footer,'button',label);button.type='button';button.dataset.action=key;button.className=primary?'button primary':'quiet';
       button.onclick=async()=>{
         const feedback=key==='skip' && fields.notes && item.notes.trim();
         if(key==='skip'&&!confirm(feedback?'Skip this item and save your feedback?':'Remove this item from your Inbox?'))return;
@@ -1355,7 +1381,12 @@ function drawInbox(){
     }
   }
 }
+$('inbox-menu').onclick=()=>{
+  const menu=$('inbox-menu');
+  menu.setAttribute('aria-expanded',String(menu.getAttribute('aria-expanded')!=='true'));
+};
 function hideInbox(){
+  $('inbox-menu').setAttribute('aria-expanded','false');
   inbox.hidden=true;
   $('inbox-open').removeAttribute('aria-current');
   document.title='Sunshine Cards · Devon Zuegel';
