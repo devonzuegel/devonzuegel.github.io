@@ -295,3 +295,12 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .review-editor-footer p { margin:0; }
 .library-importance { width:auto; max-width:100%; min-height:32px; font-size:12px; color:var(--muted); padding:4px 6px; margin-top:8px; border-color:var(--line); }
 .review-editor-fields select { font-size:16px; }
+.card-top { align-items:center; flex-wrap:wrap; }
+#card-tags { margin-left:auto; overflow-wrap:anywhere; }
+#card-priority { width:auto; min-height:32px; margin:0; padding:4px 8px; border-radius:18px; border-color:var(--line); font-size:12px; }
+#card-priority:has(option[value="High"]:checked) { border-color:#c18442; }
+@media (max-width:480px) {
+  .card-top { gap:6px; }
+  #card-tags:not(:empty) { order:1; width:100%; text-align:left; }
+  #card-priority { margin-left:auto; }
+}

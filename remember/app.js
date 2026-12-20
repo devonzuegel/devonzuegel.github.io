@@ -687,17 +687,38 @@ function editableValue(card, field) {
 let reviewEditId;
 const reviewEditFields = ['title', 'prompt', 'answer', 'importance'];
 function updateReviewEditControls() {
-  const saving = Boolean(libraryDrafts.get(queue[0]?.id)?.saving);
+  const card = queue[0];
+  const draft = libraryDrafts.get(card?.id);
+  const saving = Boolean(draft?.saving);
+  const priority = $('card-priority');
+  priority.hidden = !card || demo || !csrf;
+  priority.disabled = busy || saving;
+  if (card) priority.value = draft?.changes.importance ?? editableValue(card, 'importance');
+  $('review-edit-open').disabled = busy || saving;
   for (const button of document.querySelectorAll('#review [data-rating]')) button.disabled = busy || saving;
 }
 
-$('review-edit-open').onclick = () => {
-  const card = queue[0];
-  if (!card || busy || demo || !csrf) return;
+function reviewDraft(card) {
   const draft = libraryDrafts.get(card.id) ?? newLibraryDraft(card.version);
   if (!Object.keys(draft.changes).length && !draft.saving) draft.version = card.version;
   draft.card = card;
   libraryDrafts.set(card.id, draft);
+  return draft;
+}
+
+$('card-priority').onchange = async event => {
+  const card = queue[0];
+  if (!card || busy || demo || !csrf || event.target.disabled) return;
+  const draft = reviewDraft(card);
+  stageLibraryEdit(card, draft, 'importance', event.target.value);
+  await saveLibraryDraft(card.id);
+  updateReviewEditControls();
+};
+
+$('review-edit-open').onclick = () => {
+  const card = queue[0];
+  if (!card || busy || demo || !csrf) return;
+  const draft = reviewDraft(card);
   reviewEditId = card.id;
   for (const field of reviewEditFields) {
     const input = $('review-edit-' + field);
