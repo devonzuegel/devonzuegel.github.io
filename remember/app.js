@@ -528,26 +528,30 @@ $('tags-save').onclick = async () => {
 let libraryCards, libraryLoading = false;
 const libraryDrafts = new Map();
 let libraryToastTimer;
-let libraryUndo;
+let libraryToastAction;
 function hideLibraryToast() {
   clearTimeout(libraryToastTimer);
-  libraryUndo = undefined;
+  libraryToastAction = undefined;
   $('library-toast').hidden = true;
 }
 
-function showLibraryToast(message, undo) {
+function showLibraryToast(message, action, { label = 'Undo', error = false } = {}) {
   clearTimeout(libraryToastTimer);
-  libraryUndo = undo;
+  libraryToastAction = action;
+  const toast = $('library-toast');
+  const button = $('library-toast-action');
+  toast.classList.toggle('library-toast-error', error);
   $('library-toast-message').textContent = message;
-  $('library-toast-undo').hidden = !undo;
-  $('library-toast').hidden = false;
+  button.textContent = label;
+  button.hidden = !action;
+  toast.hidden = false;
   libraryToastTimer = setTimeout(hideLibraryToast, 6000);
 }
 
-$('library-toast-undo').onclick = () => {
-  const undo = libraryUndo;
+$('library-toast-action').onclick = () => {
+  const action = libraryToastAction;
   hideLibraryToast();
-  if (undo) undo();
+  if (action) action();
 };
 
 function editableValue(card, field) {
@@ -600,7 +604,15 @@ async function saveLibraryDraft(cardId, undoing = false) {
     draft.conflict = error.status === 409;
     draft.message = draft.conflict
       ? 'Card changed in Notion. Refresh, then retry to apply your edits.'
-      : `Couldn’t save. ${error.message}`;
+      : !navigator.onLine
+        ? 'You’re offline. Your edit is still pending.'
+        : error.status
+          ? `Couldn’t save to Notion. ${error.message}`
+          : 'Couldn’t reach Notion. Your edit is still pending.';
+    showLibraryToast(draft.message,
+      draft.conflict ? undefined : () => void saveLibraryDraft(cardId, undoing),
+      { label:'Retry', error:true },
+    );
     draft.ready = false;
   } finally {
     draft.saving = false;
