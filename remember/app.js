@@ -659,40 +659,32 @@ function libraryRow(card) {
   }
 
   function addField(cell, key, label, original) {
+    const editor = document.createElement('div');
+    editor.className = `library-editor library-${key}`;
+    const measure = document.createElement('div');
+    measure.setAttribute('aria-hidden', 'true');
     const field = document.createElement('textarea');
-    field.className = 'tag-input';
-    field.rows = key === 'answer' ? 3 : 2;
+    field.rows = 1;
     field.maxLength = 2000;
     field.setAttribute('aria-label', `${label} for ${card.title}`);
+    field.placeholder = `Add ${label.toLowerCase()}`;
     field.value = draft.changes[key] ?? original;
+    function fit() {
+      // The zero-width character keeps a final blank line measurable.
+      measure.textContent = (field.value || field.placeholder) + '\u200b';
+    }
     field.oninput = () => {
+      fit();
       if (field.value === original && draft.version === card.version) delete draft.changes[key];
       else draft.changes[key] = field.value;
       draft.message = '';
       libraryDrafts.set(card.id, draft);
       updateActions();
     };
-    const preview = document.createElement('button');
-    preview.type = 'button';
-    preview.className = `library-preview library-${key}`;
-    preview.setAttribute('aria-label', `Edit ${label} for ${card.title}`);
-    function showPreview() {
-      preview.textContent = field.value || `Add ${label.toLowerCase()}`;
-    }
-    field.hidden = true;
-    preview.onclick = () => {
-      preview.hidden = true;
-      field.hidden = false;
-      field.focus();
-    };
-    field.onblur = () => {
-      field.hidden = true;
-      preview.hidden = false;
-      showPreview();
-    };
-    fields.push(field, preview);
-    showPreview();
-    cell.append(preview, field);
+    fit();
+    fields.push(field);
+    editor.append(measure, field);
+    cell.append(editor);
   }
 
   const cardCell = row.insertCell();
