@@ -317,7 +317,7 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 
 /* Inbox feed */
 :root[data-theme=light] body:has(#inbox:not([hidden])) {
-  --paper:white; --ink:#1c2823; --muted:#606e67; --line:#dde3df;
+  --inbox-card:white; --ink:#1c2823; --muted:#606e67; --line:#dde3df;
   --green:#215c45; --highlight:#edf4ef; --accent:var(--green);
 }
 .shell:has(#inbox:not([hidden])) { max-width:1340px; padding-inline:clamp(18px,5vw,68px); }
@@ -336,7 +336,12 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 #inbox-refresh span { font-size:18px; vertical-align:-1px; margin-right:4px; }
 #inbox nav button { min-height:78px; border-bottom:2px solid transparent; }
 #inbox nav button[aria-pressed=true] { color:var(--accent); border-color:currentColor; font-weight:600; }
-#inbox form { display:grid; grid-template-columns: 53fr 47fr; padding:30px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+#inbox-list { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; margin-top:16px; }
+#inbox form {
+  display:grid; grid-template-columns:53fr 47fr; padding:26px;
+  background:var(--inbox-card,var(--white)); border:1px solid var(--line);
+  border-radius:12px; overflow-wrap:anywhere;
+}
 .inbox-content,.inbox-decisions { min-width:0; }
 .inbox-content { padding-right:clamp(28px,5vw,68px); }
 .inbox-decisions { position:relative; border-left:1px solid var(--line); padding-left:clamp(24px,3vw,42px); }
@@ -370,7 +375,7 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .inbox-checks legend { margin-bottom:5px; }
 .inbox-checks label:first-of-type { grid-column:1/-1; }
 @media(max-width:940px) {
-  #inbox form { display:block; padding:22px 0; }
+  #inbox form { display:block; padding:20px; }
   .inbox-content { padding:0; }
   .inbox-decisions { padding:0; border:0; margin-top:18px; }
   #main:has(#inbox:not([hidden])) { max-width:680px; }
@@ -386,6 +391,8 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   #inbox :is(input:not([type]),textarea):focus { font-size:16px; }
 }
 @media(max-width:720px) {
+  #inbox-list { margin:12px -10px 0; gap:12px; }
+  #inbox form { padding:16px 12px; }
   .shell:has(#inbox:not([hidden])) { padding-inline:18px; }
   .shell:has(#inbox:not([hidden])) .topbar { display:grid; grid-template-columns:1fr auto auto; min-height:56px; gap:0 10px; }
   .shell:has(#inbox:not([hidden])) #inbox-menu { display:block; font-size:20px; padding:10px 4px; grid-column:3; grid-row:1; }
