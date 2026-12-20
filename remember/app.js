@@ -1,5 +1,7 @@
 import { orderReviewCards, reviewPair } from './review-pairs.js?v=1';
 
+const inboxPath = '/remember/inbox';
+if (location.pathname === inboxPath + '.html') history.replaceState(null, '', inboxPath);
 const libraryPath = '/remember/library';
 const reviewPath = '/remember/';
 if (location.pathname === libraryPath + '.html') history.replaceState(null, '', libraryPath);
@@ -67,7 +69,7 @@ async function api(path, options = {}) {
       $('private-actions').hidden = true;
       $('progress-open').hidden = true;
       $('inbox-open').hidden = true;
-      $('inbox').close();
+      hideInbox();
       $('inbox-list').replaceChildren();
       $('library-open').hidden = true;
       showLibrary(false);
@@ -255,17 +257,25 @@ async function start() {
     $('progress-open').hidden = false;
     $('library-open').hidden = false;
     $('inbox-open').hidden = false;
-    void loadInbox(false);
+
     $('review-filters').hidden = false;
     showGroupSummary();
     if (!session.notionReady) { notice('Your sign-in works. The Notion connection still needs to be configured.'); return; }
     try {
+      if (location.pathname === reviewPath && sessionStorage.getItem('returnToInbox')) {
+        history.replaceState(null, '', inboxPath);
+      }
+      sessionStorage.removeItem('returnToInbox');
       if (location.pathname === reviewPath && sessionStorage.getItem('returnToLibrary')) {
         history.replaceState(null, '', libraryPath);
       }
       sessionStorage.removeItem('returnToLibrary');
     } catch {}
-    if (location.pathname === libraryPath) openLibrary(true);
+    if (location.pathname === inboxPath) openInbox();
+    else {
+      void loadInbox(false);
+      if (location.pathname === libraryPath) openLibrary(true);
+    }
     void resumeLibraryEdits();
     await loadQueue();
   } catch (error) {
@@ -278,6 +288,8 @@ async function start() {
 }
 $('sign-in').onclick = () => {
   try {
+    if (location.pathname === inboxPath) sessionStorage.setItem('returnToInbox', '1');
+    else sessionStorage.removeItem('returnToInbox');
     if (location.pathname === libraryPath) sessionStorage.setItem('returnToLibrary', '1');
     else sessionStorage.removeItem('returnToLibrary');
   } catch {}
@@ -355,6 +367,7 @@ async function loadProgress() {
 }
 
 function showProgress(open) {
+  hideInbox();
   $('progress-view').hidden = !open;
   if (open) showLibrary(false);
   $('study-view').hidden = open || !$('library-view').hidden;
@@ -364,7 +377,7 @@ function showProgress(open) {
 
 $('progress-open').onclick = () => {
   const open = $('progress-view').hidden;
-  if (location.pathname === libraryPath) history.pushState(null, '', reviewPath);
+  if (location.pathname !== reviewPath) history.pushState(null, '', reviewPath);
   showProgress(open);
   if (open) {
     $('progress-title').focus();
@@ -386,7 +399,7 @@ $('sign-out').onclick = async () => {
   catch (error) { notice(error.message); }
 };
 document.addEventListener('keydown', event => {
-  if (!$('library-view').hidden || document.querySelector('dialog[open]') || !$('progress-view').hidden || event.metaKey || event.ctrlKey || event.altKey || /INPUT|SELECT|TEXTAREA|BUTTON|A/.test(event.target.tagName) || $('review').hidden) return;
+  if (!$('study-view').hidden || document.querySelector('dialog[open]') || !$('progress-view').hidden || event.metaKey || event.ctrlKey || event.altKey || /INPUT|SELECT|TEXTAREA|BUTTON|A/.test(event.target.tagName) || $('review').hidden) return;
   if (!revealed && (event.code === 'Space' || event.key === 'Enter')) { event.preventDefault(); reveal(); }
   if (revealed && /^[1-4]$/.test(event.key)) { event.preventDefault(); rate(['again','hard','good','easy'][Number(event.key)-1]); }
 });
@@ -854,6 +867,7 @@ for (const key of ['card', 'due', 'added', 'edited']) {
 }
 
 function showLibrary(open) {
+  hideInbox();
   $('library-view').hidden = !open;
   if (open) showProgress(false);
   $('study-view').hidden = open || !$('progress-view').hidden;
@@ -965,7 +979,9 @@ $('library-open').onclick = () => {
   openLibrary(open);
 };
 addEventListener('popstate', () => {
-  if (csrf && !demo) openLibrary(location.pathname === libraryPath);
+  if (!csrf || demo) return;
+  if (location.pathname === inboxPath) openInbox();
+  else openLibrary(location.pathname === libraryPath);
 });
 $('library-refresh').onclick = loadLibrary;
 $('library-search').oninput = drawLibrary;
@@ -1244,10 +1260,24 @@ function drawInbox(){
     form.onsubmit=e=>e.preventDefault();
     const fields={};
     function field(key,label,rows=0){
+      if(key==='importance'){
+        const chips=append(form,'fieldset');
+        chips.className='importance-chips';
+        append(chips,'legend',label);
+        for(const level of ['High','Medium','Low']){
+          const chip=append(chips,'label');
+          const radio=append(chip,'input');
+          radio.type='radio'; radio.name='importance'; radio.value=level;
+          radio.checked=item.importance===level;
+          radio.onchange=()=>{item.importance=level};
+          append(chip,'span',level);
+        }
+        fields.importance=form.elements.namedItem('importance');
+        return;
+      }
       const box=append(form,'label',label);
-      const control=append(box,key==='importance'?'select':rows?'textarea':'input');
+      const control=append(box,rows?'textarea':'input');
       if(rows)control.rows=rows;
-      if(key==='importance')for(const level of ['High','Medium','Low'])append(control,'option',level);
       control.value=item[key]; fields[key]=control;
       control.oninput=()=>{item[key]=control.value};
     }
@@ -1323,6 +1353,27 @@ function drawInbox(){
     }
   }
 }
-$('inbox-open').onclick=()=>{inbox.showModal();void loadInbox(true)};
+function hideInbox(){
+  inbox.hidden=true;
+  $('inbox-open').removeAttribute('aria-current');
+  document.title='Sunshine Cards · Devon Zuegel';
+}
+function openInbox(){
+  showLibrary(false);
+  showProgress(false);
+  $('study-view').hidden=true;
+  inbox.hidden=false;
+  $('inbox-open').setAttribute('aria-current','page');
+  document.title='Inbox · Sunshine Cards';
+  $('inbox-title').focus({preventScroll:true});
+  void loadInbox(true);
+}
+$('inbox-open').onclick=event=>{
+  if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if(location.pathname===inboxPath)return;
+  history.pushState(null,'',inboxPath);
+  openInbox();
+  window.scrollTo(0,0);
+};
 $('inbox-refresh').onclick=()=>loadInbox(true);
-$('inbox-close').onclick=()=>inbox.close();

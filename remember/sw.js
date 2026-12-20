@@ -5,7 +5,7 @@ self.addEventListener('activate', event => event.waitUntil(self.clients.claim())
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.mode !== 'navigate' || url.origin !== self.location.origin || !['/remember/', '/remember/library', '/remember/library.html'].includes(url.pathname)) return;
+  if (request.mode !== 'navigate' || url.origin !== self.location.origin || !['/remember/', '/remember/library', '/remember/library.html', '/remember/inbox', '/remember/inbox.html'].includes(url.pathname)) return;
   event.respondWith(fetch(request).catch(() => new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

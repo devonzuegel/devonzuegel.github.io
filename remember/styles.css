@@ -310,10 +310,10 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   .session-actions .action-icon { flex-direction:column; gap:4px; }
 }
 
-#inbox { max-width:780px; padding:0 24px 24px; }
+#main:has(#inbox:not([hidden])) { max-width:900px; }
 #inbox header, #inbox nav, #inbox footer { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
-#inbox header { position:sticky; top:0; background:var(--white); padding:14px 0; z-index:1; }
-#inbox strong { font-size:21px; margin-right:auto; }
+#inbox header { justify-content:space-between; }
+#inbox h1 { font-size:32px; margin:0; outline:none; }
 #inbox nav [aria-pressed=true] { color:var(--ink); text-decoration:underline; text-underline-offset:6px; }
 #inbox form { border-top:1px solid var(--line); padding:20px 0; }
 #inbox h3, #inbox p { margin:4px 0; }
@@ -330,3 +330,14 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 #inbox legend { padding:0; font-size:13px; color:var(--muted); }
 #inbox fieldset label { display:flex; align-items:center; gap:9px; cursor:pointer; font-size:14px; color:var(--ink); margin:0; padding:5px 0; }
 #inbox input[type=checkbox] { width:16px; height:16px; margin:0; accent-color:var(--green); flex:none; }
+#inbox-open[aria-current] { text-decoration:underline; text-underline-offset:5px; color:var(--ink); }
+#inbox .importance-chips { display:flex; gap:6px; }
+#inbox .importance-chips label { padding:0; position:relative; }
+#inbox .importance-chips input { position:absolute; inset:0; opacity:0; margin:0; height:100%; cursor:pointer; }
+#inbox .importance-chips span { padding:6px 17px; border:1px solid var(--line); border-radius:99px; }
+#inbox .importance-chips input:checked + span { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+#inbox .importance-chips input:focus-visible + span { outline:2px solid #ae823c; outline-offset:2px; }
+#inbox fieldset:not(.importance-chips) { display:grid; grid-template-columns:repeat(auto-fit,minmax(255px,1fr)); }
+#inbox p { color:var(--muted); font-size:14px; }
+#inbox [role=status]:empty { display:none; }
+#inbox textarea { resize:vertical; }
