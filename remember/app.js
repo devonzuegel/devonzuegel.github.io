@@ -1400,7 +1400,10 @@ function drawInbox(){
     if(item.state==='requested'||item.state==='draft'){
       const status=append(decisions,'strong',item.state==='draft'?'Ready for review':item.drafting?'Drafting':'Queued');
       status.className='draft-status';
-      if(item.state==='requested')append(decisions,'p',item.drafting?'Creating your cards now.':'Waiting for source research on your Mac. Checked hourly while available.');
+      if(item.state==='requested'){
+        const message=append(decisions,'p',item.drafting?'Creating your cards now.':'Waiting for source research on your Mac. Checked hourly while available.');
+        message.className='request-progress';
+      }
     }
     const meta=append(content,'div');
     meta.className='inbox-meta';
