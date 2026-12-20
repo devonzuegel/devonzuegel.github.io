@@ -18,6 +18,7 @@ test('persistent private inbox, explicit two-step approval and replay protection
    calls++
    assert.equal(url,'https://api.notion.com/v1/pages')
    const {properties}=JSON.parse(options.body)
+   assert.deepEqual(properties.Tags.multi_select,[{name:'Sample'},{name:'Pricing'}])
    assert.equal(properties.Importance.select.name,'High')
    assert.equal(answerParts(properties.Answer.rich_text).sources[0].label,'Citation')
    return Response.json({id:'added'})
@@ -26,7 +27,7 @@ test('persistent private inbox, explicit two-step approval and replay protection
  await assert.rejects(decide(e,{id:'1',revision:0,action:'add'}))
  await decide(e,{id:'1',revision:0,action:'request',notes:'One question'})
  await decide(e,{id:'2',revision:0,action:'skip'})
- await decide(e,{id:'0',revision:0,action:'save',importance:'High'})
+ await decide(e,{id:'0',revision:0,action:'save',importance:'High',extraTags:['Pricing','pricing','Pricing']})
  assert.equal(calls,0)
  const add={id:'0',revision:1,action:'add'}
  await decide(e,add)

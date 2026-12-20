@@ -1358,6 +1358,7 @@ async function checkDrafts(){
     const added=rows.filter(i=>i.state==='draft' && !prior.has(i.id)).length;
     inboxItems=rows.map(i=>{
       const prev=prior.get(i.id);
+      if(prev && stage==='draft' && selectedDraft===i.id && prev.state==='draft' && i.state==='draft')return prev;
       return prev && prev.revision===i.revision && prev.state===i.state && i.state!=='requested'?prev:i;
     });
     badge();
@@ -1370,26 +1371,206 @@ async function checkDrafts(){
         tab.textContent=stages[key]+' · '+inStage(key).length;
       });
     }
+    if(added && stage==='draft' && inboxList.querySelector('aside')){
+      renderSidebar(inboxList.querySelector('aside'));
+    }
     if(added)inboxStatus.textContent=added+' new '+(added===1?'draft':'drafts')+' ready for review in Drafts.';
   }catch{inboxStatus.textContent='Unable to check drafting status. Retrying…'}
   finally{pollingInbox=false}
 }
 setInterval(checkDrafts,5000);
+function append(parent,tag,label=''){
+  const el=document.createElement(tag); el.textContent=label; parent.append(el); return el;
+}
+let selectedDraft, mobileEditor=false, saveActive=null;
+function renderSidebar(side){
+  side.replaceChildren();
+  const drafts=inStage('draft');
+  append(side,'strong',drafts.length+' '+(drafts.length===1?'draft':'drafts'));
+  drafts.forEach((row,i)=>{
+    const btn=append(side,'button');
+    btn.type='button';
+    btn.dataset.id=row.id;
+    btn.setAttribute('aria-current',String(row.id===selectedDraft));
+    append(btn,'small',String(i+1).padStart(2,'0'));
+    append(btn,'span',row.title||'Untitled');
+    btn.onclick=async()=>{
+      if(saveActive && !await saveActive())return;
+      selectedDraft=row.id;
+      mobileEditor=true;
+      drawInbox();
+    };
+  });
+}
+
+function draftEditor(form,item,content,decisions,fields,meta,result,footer){
+  const back=append(form,'button','‹  All drafts');
+  back.type='button';back.className='quiet draft-back';
+  form.prepend(back);
+  back.onclick=async()=>{
+    if(await saveActive()){mobileEditor=false;drawInbox()}
+  };
+  const title=fields.title;
+  title.setAttribute('aria-label','Title');
+  title.className='draft-title';
+  const titleBox=title.parentElement;
+  titleBox.replaceWith(title);
+  for(const key of ['prompt','answer']){
+    const el=fields[key];
+    el.dataset.placeholder=key==='prompt'?'Question':'Answer';
+    el.parentElement.replaceWith(el);
+  }
+  const details=append(content,'details');
+  append(details,'summary','Edit source & details');
+  details.append(fields.source.parentElement,fields.url.parentElement,content.querySelector('p'));
+  content.insertBefore(meta,details);
+  function citation(){
+    meta.replaceChildren();
+    if(item.url.startsWith('https://')){
+      const link=append(meta,'a',item.source+' ↗');
+      link.href=item.url;link.target='_blank';link.rel='noreferrer';
+    }
+  }
+  citation();
+  details.oninput=citation;
+  decisions.querySelector('.draft-status').remove();
+  const chips=decisions.querySelector('fieldset');
+  const tagsBox=append(decisions,'div');
+  chips.before(tagsBox);
+  const pills=append(tagsBox,'div');
+  pills.className='library-pills draft-tags';
+  const picker=append(tagsBox,'div');
+  picker.className='draft-picker';picker.hidden=true;
+  const search=append(picker,'input');
+  search.placeholder='Search or create a tag';
+  search.setAttribute('aria-label',search.placeholder);
+  const choices=append(picker,'div');
+  let tags=[item.tag,...(item.extraTags||[])].filter(Boolean);
+  function setTags(next){
+    if(next.length>30){result.textContent='Choose up to 30 tags.';return}
+    tags=next;
+    item.tag=tags[0]||'';
+    item.extraTags=tags.slice(1);
+    renderTags();
+    changed();
+  }
+  function renderTags(){
+    pills.replaceChildren();
+    tags.forEach(name=>{
+      const pill=append(pills,'span',name);
+      pill.className='library-pill tag';
+      const x=append(pill,'button','×');
+      x.type='button';x.className='tag-control';x.setAttribute('aria-label','Remove '+name);
+      x.onclick=()=>{setTags(tags.filter(t=>t!==name));if(!tags.length)openPicker()};
+    });
+    const plus=append(pills,'button','+ Tag');
+    plus.type='button';plus.className='tag-control';
+    plus.onclick=openPicker;
+  }
+  function options(){
+    choices.replaceChildren();
+    const q=search.value.trim(), lower=q.toLowerCase();
+    const names=new Set([...(groupOptions?.tags||[]),...inboxItems.flatMap(t=>[t.tag,...(t.extraTags||[])])].filter(Boolean));
+    function option(name,create=false){
+      const b=append(choices,'button',create?'＋ Create “'+name+'”':name);
+      b.type='button';
+      b.onclick=()=>{
+        setTags([...tags,name]);
+        picker.hidden=true;
+        pills.lastElementChild.focus();
+      };
+    }
+    const exists=name=>tags.some(t=>t.toLowerCase()===name.toLowerCase());
+    for(const name of [...names].sort())if(!exists(name)&&name.toLowerCase().includes(lower))option(name);
+    if(q && !q.includes(',') && q.length<=100 && ![...names].some(t=>t.toLowerCase()===lower))option(q,true);
+    if(!choices.childElementCount)append(choices,'small',q?'No more matches':'Type to create a tag');
+  }
+  async function openPicker(){
+    picker.hidden=false;search.value='';options();search.focus();
+    if(!groupOptions)try{groupOptions=await api('/api/groups');options()}catch{append(choices,'small','Could not load Library tags.')}
+  }
+  search.oninput=options;
+  search.onkeydown=e=>{
+    if(e.key==='Enter'){e.preventDefault();choices.querySelector('button')?.click()}
+    if(e.key==='Escape'){picker.hidden=true;pills.lastElementChild.focus()}
+  };
+  tagsBox.onfocusout=e=>{if(!tagsBox.contains(e.relatedTarget))picker.hidden=true};
+  renderTags();
+
+  const notes=fields.notes;
+  notes.hidden=!item.notes;
+  const revise=footer.querySelector('[data-action=request]');
+  const request=revise.onclick;
+  revise.onclick=()=>{
+    if(!notes.hidden && notes.value.trim())return request();
+    notes.hidden=false;notes.focus();revise.textContent='Send request';
+  };
+  footer.append(footer.querySelector('[data-action=add]'));
+  footer.prepend(footer.querySelector('[data-action=skip]'));
+  const keys=['title','prompt','answer','source','url','notes','importance','tag','extraTags'];
+  let pending=false, saving, timer;
+  function changed(){
+    pending=true;
+    result.textContent='Unsaved changes';
+    clearTimeout(timer);
+    timer=setTimeout(flush,600);
+    const current=inboxList.querySelector('.draft-side [aria-current=true] span');
+    if(current)current.textContent=item.title||'Untitled';
+  }
+  async function flush(){
+    clearTimeout(timer);
+    if(saving)return saving;
+    if(!pending)return true;
+    saving=(async()=>{
+      while(pending){
+        if(!item.tag){result.textContent='Choose a tag to save this draft.';return false}
+        pending=false;
+        result.textContent='Saving…';
+        const body={id:item.id,revision:item.revision,action:'save'};
+        for(const k of keys)body[k]=item[k];
+        try{
+          await api('/api/inbox',{method:'POST',body:JSON.stringify(body)});
+          item.revision++;
+          result.textContent='Draft saved';
+        }catch(e){pending=true;result.textContent='Draft not saved. '+e.message;return false}
+      }
+      return true;
+    })();
+    try{return await saving}finally{saving=null}
+  }
+  saveActive=flush;
+  form.addEventListener('input',e=>{if(e.target!==search)changed()});
+  form.addEventListener('change',e=>{if(e.target.type==='radio')changed()});
+  form.addEventListener('focusout',()=>{if(pending)void flush()});
+}
+
 function drawInbox(){
+  saveActive=null;
+  inboxList.className='';
   const nav=inbox.querySelector('nav');
   nav.replaceChildren();
   inboxList.replaceChildren();
-  function append(parent,tag,label=''){
-    const el=document.createElement(tag); el.textContent=label; parent.append(el); return el;
-  }
+
   for(const [key,label] of Object.entries(stages)){
     const tab=append(nav,'button',label+' · '+inStage(key).length);
     tab.className='quiet'; tab.setAttribute('aria-pressed',String(stage===key));
-    tab.onclick=()=>{stage=key;drawInbox()};
+    tab.onclick=async()=>{if(saveActive && !await saveActive())return; stage=key;mobileEditor=false;drawInbox()};
   }
   inboxStatus.textContent=!inStage(stage).length?'Nothing waiting here.':stage==='requested'?
     'Finished cards appear in Drafts automatically.':stage==='topic'?'':'Only “Add to Library” creates a Notion card.';
-  for(const item of inStage(stage)){
+  let rows=inStage(stage);
+  if(stage==='draft' && rows.length){
+    const active=rows.find(row=>row.id===selectedDraft)||rows[0];
+    selectedDraft=active.id;
+    inboxList.className='draft-workspace'+(mobileEditor?' editing':'');
+    const side=append(inboxList,'aside');
+    side.className='draft-side';
+    renderSidebar(side);
+    const current=side.querySelector('[aria-current=true]');
+    if(current.offsetTop+current.offsetHeight>side.clientHeight)side.scrollTop=current.offsetTop-60;
+    rows=[active];
+  }
+  for(const item of rows){
     const form=append(inboxList,'form');
     form.onsubmit=e=>e.preventDefault();
     form.className='inbox-'+item.state;
@@ -1453,7 +1634,6 @@ function drawInbox(){
     }
     if(['draft','topic'].includes(item.state)){
       field('importance','Importance');
-      if(item.state==='draft')field('tag','Tag',0,decisions);
       const notes=append(decisions,'textarea');
       notes.rows=2;
       notes.placeholder='Add instructions or feedback…';
@@ -1490,13 +1670,21 @@ function drawInbox(){
       button.onclick=async()=>{
         const feedback=key==='skip' && fields.notes && item.notes.trim();
         if(key==='skip'&&!confirm(feedback?'Skip this item and save your feedback?':'Remove this item from your Inbox?'))return;
+        if(item.state==='draft' && saveActive && !await saveActive())return;
+        if(form.inert)return;
+        form.inert=true;
         const controls=form.querySelectorAll('button,input,select,textarea');
         controls.forEach(el=>el.disabled=true);
         result.textContent='Saving…';
         try{
           const body={id:item.id,revision:item.revision,action:key};
           for(const [k,c] of Object.entries(fields))body[k]=k==='notes'?item.notes:c.value;
+          if(item.state==='draft'){body.tag=item.tag;body.extraTags=item.extraTags||[]}
           await api('/api/inbox',{method:'POST',body:JSON.stringify(body)});
+          if(item.state==='draft'){
+            const drafts=inStage('draft'), index=drafts.indexOf(item);
+            selectedDraft=(drafts[index+1]||drafts[index-1])?.id;
+          }
           if(key==='save'){item.revision++;result.textContent='Saved';return}
           ++inboxLoad;
           if(key==='request'){item.state='requested';item.revision++;stage='requested'}
@@ -1505,14 +1693,20 @@ function drawInbox(){
           inboxStatus.textContent=key==='request'?'Request received. Checking progress…':key==='skip'?(feedback?'Skipped and feedback saved.':'Removed.'):'Added to Notion. Refresh Library to see it.';
           if(key==='request')setTimeout(checkDrafts,100);
         }catch(error){result.textContent=error.message+' Refresh Inbox to check its status.'}
-        finally{controls.forEach(el=>el.disabled=false)}
+        finally{form.inert=false;controls.forEach(el=>el.disabled=false)}
       };
     }
-    if(item.state==='publishing'){action('check','Check Notion');continue}
+    if(item.state==='publishing'){
+      action('check','Check Notion');
+      const back=append(form,'button','‹ All drafts');
+      back.type='button';back.className='draft-back quiet';
+      back.onclick=()=>{mobileEditor=false;drawInbox()};
+      continue;
+    }
     if(item.state==='draft')action('add','Add to Library',true);
     if(item.state!=='requested'){
       action('request',item.state==='topic'?'Draft cards':'Request revision',item.state==='topic');
-      action('save','Save edits');
+      if(item.state==='topic')action('save','Save edits');
     }
     action('skip',item.state==='requested'?'Cancel request':'Skip');
     if(fields.notes){
@@ -1521,6 +1715,7 @@ function drawInbox(){
       form.addEventListener('input',updateLabel);
       updateLabel();
     }
+    if(item.state==='draft')draftEditor(form,item,content,decisions,fields,meta,result,footer);
   }
 }
 $('inbox-menu').onclick=()=>{
@@ -1551,4 +1746,4 @@ $('inbox-open').onclick=event=>{
   openInbox();
   window.scrollTo(0,0);
 };
-$('inbox-refresh').onclick=()=>loadInbox(true);
+$('inbox-refresh').onclick=async()=>{if(!saveActive || await saveActive())await loadInbox(true)};

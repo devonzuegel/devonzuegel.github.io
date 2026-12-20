@@ -44,7 +44,7 @@ if(mode==='claim'){
    })
  }
  const id=hash(parent?parent+':'+i:title)
- return "INSERT OR IGNORE INTO inbox(id,state,data,parent) SELECT '"+id+"','"+(parent?'draft':'topic')+"',"+literal(JSON.stringify(data))+","+(parent?"'"+parent+"'":"NULL")+" WHERE "+gate
+ return "INSERT OR IGNORE INTO inbox(id,state,data,parent) SELECT '"+id+"','"+(parent?'draft':'topic')+"',"+(parent?"json_set("+literal(JSON.stringify(data))+", '$.extraTags', json(COALESCE((SELECT json_extract(data,'$.extraTags') FROM inbox WHERE id='"+parent+"'),'[]')))":literal(JSON.stringify(data)))+","+(parent?"'"+parent+"'":"NULL")+" WHERE "+gate
  })
  if(!manual) sql.push(parent?"UPDATE inbox SET state='drafted',revision=revision+1 WHERE id='"+parent+"' AND "+gate:
  "INSERT OR IGNORE INTO inbox(id,state,data) VALUES('scan-"+date+"','scan',"+literal(JSON.stringify(coverage))+")")

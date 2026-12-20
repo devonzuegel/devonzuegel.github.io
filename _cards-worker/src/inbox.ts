@@ -12,17 +12,26 @@ export async function listInbox(e:Env) {
   });
 }
 
+function draftTags(data:any):string[] {
+  const extra=data.extraTags??[];
+  if(!Array.isArray(extra)||extra.length>29) throw new HttpError(400,'Choose up to 30 tags.');
+  const tags=[data.tag,...extra];
+  if(tags.some(name=>typeof name!=='string'||!name.trim()||name.length>100||name.includes(',')))
+    throw new HttpError(400,'Choose at least one tag. Use up to 100 characters and no commas per tag.');
+  return [...new Map(tags.map(t=>[t.trim().toLowerCase(),t.trim()])).values()];
+}
+
 export function properties(data:any) {
   const {title,prompt,answer,tag,importance,source,url}=data;
   if (![title,prompt,answer,source].every(v=>typeof v==='string' && v.trim() && v.length<=2000)
       || !isImportance(importance) || typeof tag!=='string' || !tag.trim() || tag.length>100 || tag.includes(',')
       || typeof url!=='string' || !URL.canParse(url) || new URL(url).protocol!=='https:') {
-    throw new HttpError(400,'Include a title, question, answer, one tag and a linked HTTPS source.');
+    throw new HttpError(400,'Include a title, question, answer, at least one tag and a linked HTTPS source.');
   }
   const piece=(content:string)=>({type:'text',text:{content}});
   return {Card:{title:[piece(title)]}, Prompt:{rich_text:richPieces(prompt)},
     Answer:{rich_text:[...richPieces(answer),piece('\n\nSource: '),{type:'text',text:{content:source,link:{url}}}]},
-    Tags:{multi_select:[{name:tag.trim()}]}, Importance:{select:{name:importance}}};
+    Tags:{multi_select:draftTags(data).map(name=>({name}))}, Importance:{select:{name:importance}}};
 }
 
 export async function decide(e:Env,input:any,ctx?:ExecutionContext) {
@@ -55,6 +64,9 @@ export async function decide(e:Env,input:any,ctx?:ExecutionContext) {
     data[key]=input[key].trim();
   }
   if(!isImportance(data.importance)) throw new HttpError(400,'Choose an importance.');
+  if(row.state==='draft' && input.extraTags!==undefined){
+    data.extraTags=draftTags({...data,extraTags:input.extraTags}).slice(1);
+  }
   if(action==='save'){await change(row.state);return;}
   if(action==='request'){
     const revisionRequest=row.state==='draft';
@@ -115,7 +127,7 @@ async function draftNow(e:Env,id:string,revision:number,data:any,editing:boolean
     const cards=notes||editing?await customize(e,seeds,notes,editing):seeds;
     const guard="id=? AND revision=? AND state='requested'";
     const batch=cards.map(({title,prompt,answer,url,source})=>{
-      const item={title,prompt,answer,url,source,tag:data.tag,importance:data.importance,
+      const item={title,prompt,answer,url,source,tag:data.tag,extraTags:data.extraTags,importance:data.importance,
         notes:'',reason:data.reason,outline:data.title};
       properties(item);
       return e.DB.prepare("INSERT INTO inbox(id,state,data,parent) SELECT ?,'draft',?,? WHERE EXISTS(SELECT 1 FROM inbox WHERE "+guard+")")
