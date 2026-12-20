@@ -527,6 +527,88 @@ $('tags-save').onclick = async () => {
 
 let libraryCards, libraryLoading = false;
 const libraryDrafts = new Map();
+let libraryToastTimer;
+let libraryUndo;
+function hideLibraryToast() {
+  clearTimeout(libraryToastTimer);
+  libraryUndo = undefined;
+  $('library-toast').hidden = true;
+}
+
+function showLibraryToast(message, undo) {
+  clearTimeout(libraryToastTimer);
+  libraryUndo = undo;
+  $('library-toast-message').textContent = message;
+  $('library-toast-undo').hidden = !undo;
+  $('library-toast').hidden = false;
+  libraryToastTimer = setTimeout(hideLibraryToast, 6000);
+}
+
+$('library-toast-undo').onclick = () => {
+  const undo = libraryUndo;
+  hideLibraryToast();
+  if (undo) undo();
+};
+
+function editableValue(card, field) {
+  return field === 'prompt' ? card.rawPrompt : card[field];
+}
+
+async function saveLibraryDraft(cardId, undoing = false) {
+  const draft = libraryDrafts.get(cardId);
+  const card = libraryCards?.find(item => item.id === cardId);
+  if (!draft || !card) return;
+  draft.ready = true;
+  if (draft.saving || libraryLoading || draft.conflict) return;
+  draft.ready = false;
+  const changes = { ...draft.changes };
+  if (!Object.keys(changes).length) return;
+  const previous = Object.fromEntries(Object.keys(changes).map(key => [key, editableValue(card, key)]));
+  draft.saving = true;
+  draft.message = '';
+  draft.render?.();
+  try {
+    const updated = await api('/api/card', {
+      method:'POST', body:JSON.stringify({cardId, version:draft.version, ...changes}),
+    });
+    const flagChanged = card.tags.includes(reviewFlag) !== updated.tags.includes(reviewFlag);
+    Object.assign(card, updated);
+    for (const item of queue) if (item.id === cardId) Object.assign(item, updated);
+    if (flagChanged) {
+      queue = queue.filter(item => !item.tags.includes(reviewFlag));
+      drawCard();
+      void loadQueue(true);
+    } else if (queue[0]?.id === cardId) drawCard();
+    draft.version = updated.version;
+    for (const key of Object.keys(changes)) {
+      if (Object.hasOwn(draft.changes, key) &&
+          JSON.stringify(draft.changes[key]) === JSON.stringify(changes[key])) delete draft.changes[key];
+    }
+    if (undoing) showLibraryToast('Edit undone');
+    else showLibraryToast('Saved to Notion', () => {
+      const openDraft = libraryDrafts.get(cardId);
+      if (!openDraft || openDraft.saving || Object.keys(openDraft.changes).length ||
+          openDraft.version !== updated.version) {
+        showLibraryToast('This card has newer edits.');
+        return;
+      }
+      openDraft.changes = previous;
+      openDraft.render?.();
+      void saveLibraryDraft(cardId, true);
+    });
+  } catch (error) {
+    draft.conflict = error.status === 409;
+    draft.message = draft.conflict
+      ? 'Card changed in Notion. Refresh, then retry to apply your edits.'
+      : `Couldn’t save. ${error.message}`;
+    draft.ready = false;
+  } finally {
+    draft.saving = false;
+    draft.render?.();
+    if (draft.ready) void saveLibraryDraft(cardId);
+  }
+}
+
 let librarySort = 'card', libraryAscending = true;
 
 for (const key of ['card', 'due', 'added', 'edited']) {
@@ -602,6 +684,19 @@ async function loadLibrary() {
     } while (cursor);
     groupOptions = await optionsRequest || groupOptions;
     libraryCards = cards;
+    for (const card of cards) {
+      const draft = libraryDrafts.get(card.id);
+      if (!draft) continue;
+      if (!Object.keys(draft.changes).length) {
+        draft.version = card.version;
+        draft.conflict = false;
+      } else if (draft.conflict) {
+        draft.version = card.version;
+        draft.conflict = false;
+        draft.ready = false;
+        draft.message = 'Your edits are still here. Retry to apply them.';
+      }
+    }
     showGroupSummary();
     drawLibrary();
   } catch (error) {
@@ -609,6 +704,9 @@ async function loadLibrary() {
   } finally {
     libraryLoading = false;
     $('library-refresh').disabled = false;
+    for (const [id, draft] of libraryDrafts) {
+      if (draft.ready) void saveLibraryDraft(id);
+    }
   }
 }
 
@@ -626,7 +724,8 @@ $('library-filter').onchange = drawLibrary;
 function libraryRow(card) {
   const row = document.createElement('tr');
   const draft = libraryDrafts.get(card.id) ?? {version:card.version, changes:{}, message:''};
-  const fields = [];
+  libraryDrafts.set(card.id, draft);
+  const fields = new Map();
   function pills(values, kind) {
     const list = document.createElement('div');
     list.className = 'library-pills';
@@ -638,24 +737,18 @@ function libraryRow(card) {
     }
     return list;
   }
-  const save = document.createElement('button');
-  save.className = 'quiet';
-  save.textContent = 'Save';
-  save.setAttribute('aria-label', `Save changes to ${card.title}`);
-  const reset = document.createElement('button');
-  reset.className = 'quiet';
-  reset.textContent = 'Discard';
   const status = document.createElement('div');
   status.className = 'fine';
   status.setAttribute('role', 'status');
+  const retry = document.createElement('button');
+  retry.className = 'quiet';
+  retry.textContent = 'Retry';
+  retry.onclick = () => void saveLibraryDraft(card.id);
 
   function updateActions() {
-    const dirty = Object.keys(draft.changes).length > 0;
-    save.hidden = !dirty;
-    save.disabled = !dirty || Boolean(draft.saving);
-    reset.hidden = !dirty || Boolean(draft.saving);
     status.textContent = draft.message;
-    for (const field of [...fields, ...tagCell.querySelectorAll("button, input")]) field.disabled = Boolean(draft.saving) || (field.classList.contains('library-flag') && (draft.changes.tags ?? card.tags).length >= 30 && field.getAttribute('aria-pressed') === 'false');
+    status.hidden = !draft.message;
+    retry.hidden = !draft.message || draft.saving || draft.conflict;
   }
 
   function addField(cell, key, label, original) {
@@ -675,14 +768,14 @@ function libraryRow(card) {
     }
     field.oninput = () => {
       fit();
-      if (field.value === original && draft.version === card.version) delete draft.changes[key];
+      if (field.value === editableValue(card, key) && !draft.saving) delete draft.changes[key];
       else draft.changes[key] = field.value;
-      draft.message = '';
-      libraryDrafts.set(card.id, draft);
+      if (!draft.conflict) draft.message = '';
       updateActions();
     };
+    field.onblur = () => void saveLibraryDraft(card.id);
     fit();
-    fields.push(field);
+    fields.set(key, {field, fit});
     editor.append(measure, field);
     cell.append(editor);
   }
@@ -699,7 +792,8 @@ function libraryRow(card) {
   answerCell.append(sources);
   const categories = row.insertCell();
   categories.dataset.label = 'Categories';
-  categories.append(pills(card.groups, 'suggested'));
+  const suggested = pills(card.groups, 'suggested');
+  categories.append(suggested);
   const tagCell = document.createElement('div');
   tagCell.className = 'library-tag-cell';
   categories.append(tagCell);
@@ -725,12 +819,12 @@ function libraryRow(card) {
     add.setAttribute('aria-label', 'Add Notion tag');
 
     function changeTags(next) {
-      if (draft.version === card.version && JSON.stringify(next) === JSON.stringify(card.tags)) delete draft.changes.tags;
+      if (!draft.saving && JSON.stringify(next) === JSON.stringify(card.tags)) delete draft.changes.tags;
       else draft.changes.tags = next;
-      draft.message = '';
-      libraryDrafts.set(card.id, draft);
+      if (!draft.conflict) draft.message = '';
       drawTags(true);
-      updateActions();
+      displayedTags = JSON.stringify(draft.changes.tags ?? card.tags);
+      void saveLibraryDraft(card.id);
     }
 
     for (const [i, pill] of [...list.children].entries()) {
@@ -790,52 +884,48 @@ function libraryRow(card) {
   const actions = document.createElement('div');
   actions.className = 'library-row-actions';
   dueCell.append(actions);
-  for (const [label, timestamp] of [['Added', card.createdAt], ['Last edited', card.version]]) {
+  function timestampCell(label) {
     const cell = row.insertCell();
     cell.dataset.label = label;
-    const date = new Date(timestamp);
-    cell.textContent = timestamp && Number.isFinite(date.getTime()) ? date.toLocaleDateString() : '—';
-    if (timestamp && Number.isFinite(date.getTime())) cell.title = date.toLocaleString();
+    return timestamp => {
+      const date = new Date(timestamp);
+      const valid = timestamp && Number.isFinite(date.getTime());
+      cell.textContent = valid ? date.toLocaleDateString() : '—';
+      cell.title = valid ? date.toLocaleString() : '';
+    };
   }
+  const showAdded = timestampCell('Added');
+  const showEdited = timestampCell('Last edited');
+  showAdded(card.createdAt);
+  showEdited(card.version);
   const notion = document.createElement('a');
   notion.href = card.url;
   notion.target = '_blank';
   notion.rel = 'noopener noreferrer';
   notion.textContent = 'Notion ↗';
-  actions.append(save, reset, notion, status);
-  reset.onclick = () => { libraryDrafts.delete(card.id); row.replaceWith(libraryRow(card)); };
-  save.onclick = async () => {
-    if (draft.saving || libraryLoading) return;
-    const changes = {...draft.changes};
-    draft.saving = true;
-    draft.message = 'Saving…';
+  actions.append(notion, status, retry);
+  let displayedTags = JSON.stringify(draft.changes.tags ?? card.tags);
+  let displayedGroups = JSON.stringify(card.groups);
+  draft.render = () => {
     updateActions();
-    try {
-      const updated = await api('/api/card', {
-        method:'POST', body:JSON.stringify({cardId:card.id, version:draft.version, ...changes}),
-      });
-      const flagChanged = card.tags.includes(reviewFlag) !== updated.tags.includes(reviewFlag);
-      Object.assign(card, updated);
-      const current = libraryCards.find(item => item.id === updated.id);
-      if (current) Object.assign(current, updated);
-      for (const item of queue) if (item.id === updated.id) Object.assign(item, updated);
-      if (flagChanged) {
-        queue = queue.filter(item => !item.tags.includes(reviewFlag));
-        drawCard();
-        void loadQueue(true);
-      } else if (queue[0]?.id === updated.id) drawCard();
-      libraryDrafts.delete(card.id);
-      drawLibrary();
-      $('library-status').textContent += ' · Saved to Notion';
-    } catch (error) {
-      draft.message = error.status === 409
-        ? 'Card changed. Copy your edits, discard the draft, then refresh and try again.'
-        : error.message;
-    } finally {
-      draft.saving = false;
-      updateActions();
-      if (!row.isConnected && libraryDrafts.has(card.id)) drawLibrary();
+    for (const [key, {field, fit}] of fields) {
+      const value = draft.changes[key] ?? editableValue(card, key);
+      if (field.value !== value) {
+        field.value = value;
+        fit();
+      }
     }
+    const tags = JSON.stringify(draft.changes.tags ?? card.tags);
+    if (tags !== displayedTags) {
+      displayedTags = tags;
+      if (!tagCell.contains(document.activeElement)) drawTags();
+    }
+    const groups = JSON.stringify(card.groups);
+    if (groups !== displayedGroups) {
+      displayedGroups = groups;
+      suggested.replaceChildren(...pills(card.groups, 'suggested').children);
+    }
+    showEdited(card.version);
   };
   updateActions();
   return row;

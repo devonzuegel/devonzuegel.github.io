@@ -240,6 +240,23 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .library-prompt { color:var(--muted); }
 .library-row-actions { display:flex; flex-wrap:wrap; gap:4px 8px; font-size:12px; }
 .library-row-actions .fine { flex-basis:100%; }
+.library-toast {
+  position:fixed;
+  z-index:10;
+  inset-inline-end:16px;
+  inset-block-end:max(16px, env(safe-area-inset-bottom));
+  display:flex;
+  align-items:center;
+  gap:16px;
+  padding:8px 14px;
+  max-width:calc(100% - 32px);
+  background:var(--white);
+  color:var(--ink);
+  border:1px solid var(--line);
+  border-radius:9px;
+  box-shadow:0 3px 14px #0002;
+}
+.library-toast .quiet { color:inherit; padding:4px; text-decoration:underline; }
 @media (hover:hover) and (pointer:fine) {
   .library-tag-cell .tag-control { opacity:0; }
   .library-tag-cell:is(:hover,:focus-within) .tag-control { opacity:1; }
