@@ -1243,6 +1243,36 @@ async function loadInbox(display){
     }
   } catch(error){if(display) inboxStatus.textContent=error.message;}
 }
+// Poll only outstanding work. Keep local input values and focus during edits.
+let pollingInbox=false;
+async function checkDrafts(){
+  if(pollingInbox || inbox.hidden || document.hidden || !csrf || !inStage('requested').length)return;
+  const ticket=inboxLoad;
+  pollingInbox=true;
+  try {
+    const rows=await api('/api/inbox');
+    if(ticket!==inboxLoad || inbox.hidden || !csrf || inboxList.querySelector('button:disabled'))return;
+    const prior=new Map(inboxItems.map(item=>[item.id,item]));
+    const added=rows.filter(i=>i.state==='draft' && !prior.has(i.id)).length;
+    inboxItems=rows.map(i=>{
+      const prev=prior.get(i.id);
+      return prev && prev.revision===i.revision && prev.state===i.state && i.state!=='requested'?prev:i;
+    });
+    badge();
+    if(stage==='requested' || !inboxList.childElementCount){
+      if(!inStage(stage).length && inStage('draft').length)stage='draft';
+      drawInbox();
+    }else{
+      inbox.querySelectorAll('nav button').forEach((tab,i)=>{
+        const key=Object.keys(stages)[i];
+        tab.textContent=stages[key]+' · '+inStage(key).length;
+      });
+    }
+    if(added)inboxStatus.textContent=added+' new '+(added===1?'draft':'drafts')+' ready for review in Drafts.';
+  }catch{inboxStatus.textContent='Unable to check drafting status. Retrying…'}
+  finally{pollingInbox=false}
+}
+setInterval(checkDrafts,5000);
 function drawInbox(){
   const nav=inbox.querySelector('nav');
   nav.replaceChildren();
@@ -1256,7 +1286,7 @@ function drawInbox(){
     tab.onclick=()=>{stage=key;drawInbox()};
   }
   inboxStatus.textContent=!inStage(stage).length?'Nothing waiting here.':stage==='requested'?
-    'Queued for the next drafting pass.':stage==='topic'?'':'Only “Add to Library” creates a Notion card.';
+    'Finished cards appear in Drafts automatically.':stage==='topic'?'':'Only “Add to Library” creates a Notion card.';
   for(const item of inStage(stage)){
     const form=append(inboxList,'form');
     form.onsubmit=e=>e.preventDefault();
@@ -1265,6 +1295,11 @@ function drawInbox(){
     content.className='inbox-content';
     const decisions=append(form,'div');
     decisions.className='inbox-decisions';
+    if(item.state==='requested'||item.state==='draft'){
+      const status=append(decisions,'strong',item.state==='draft'?'Ready for review':item.drafting?'Drafting':'Queued');
+      status.className='draft-status';
+      if(item.state==='requested')append(decisions,'p',item.drafting?'Creating your cards now.':'Waiting for source research on your Mac. Checked hourly while available.');
+    }
     const meta=append(content,'div');
     meta.className='inbox-meta';
     const fields={};
@@ -1358,10 +1393,12 @@ function drawInbox(){
           for(const [k,c] of Object.entries(fields))body[k]=k==='notes'?item.notes:c.value;
           await api('/api/inbox',{method:'POST',body:JSON.stringify(body)});
           if(key==='save'){item.revision++;result.textContent='Saved';return}
-          if(key==='request'){item.state='requested';item.revision++}
+          ++inboxLoad;
+          if(key==='request'){item.state='requested';item.revision++;stage='requested'}
           else inboxItems=inboxItems.filter(i=>i!==item);
           badge();drawInbox();
-          inboxStatus.textContent=key==='request'?'Drafting requested.':key==='skip'?(feedback?'Skipped and feedback saved.':'Removed.'):'Added to Notion. Refresh Library to see it.';
+          inboxStatus.textContent=key==='request'?'Request received. Checking progress…':key==='skip'?(feedback?'Skipped and feedback saved.':'Removed.'):'Added to Notion. Refresh Library to see it.';
+          if(key==='request')setTimeout(checkDrafts,100);
         }catch(error){result.textContent=error.message+' Refresh Inbox to check its status.'}
         finally{controls.forEach(el=>el.disabled=false)}
       };

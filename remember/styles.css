@@ -417,3 +417,4 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   #inbox fieldset label { font-size:13px; }
   .importance-chips span { padding:7px; }
 }
+#inbox .draft-status { display:inline-block; font-size:13px; background:var(--highlight); color:var(--accent); padding:4px 10px; border-radius:16px; margin-bottom:12px; }

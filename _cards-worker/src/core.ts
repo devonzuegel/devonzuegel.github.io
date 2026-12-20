@@ -1,5 +1,5 @@
 export interface Env {
-  DB: D1Database; AUTH_LIMIT: RateLimit;
+  AI?: Ai; DB: D1Database; AUTH_LIMIT: RateLimit;
   DASHBOARD_ORIGIN: string; PUBLIC_ORIGIN: string; OWNER_GITHUB_ID: string;
   GITHUB_CLIENT_ID: string; GITHUB_CLIENT_SECRET: string; RATE_HASH_SECRET: string;
   NOTION_TOKEN: string; NOTION_DATA_SOURCE: string;

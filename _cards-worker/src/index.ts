@@ -29,7 +29,7 @@ function pageCursor(url: URL) {
   }
 }
 
-async function handle(req: Request, e: Env) {
+async function handle(req: Request, e: Env, ctx?: ExecutionContext) {
   const url = new URL(req.url), path = url.pathname;
   if (req.method === 'OPTIONS') {
     if (req.headers.get('origin') !== e.DASHBOARD_ORIGIN) throw new HttpError(403, 'Origin not allowed.');
@@ -40,7 +40,7 @@ async function handle(req: Request, e: Env) {
   if (path === '/api/session' && req.method === 'GET') return json({ csrf:s.csrf, notionReady:!!e.NOTION_TOKEN, pushKey:e.VAPID_PUBLIC_KEY || null });
   if (path === '/api/inbox' && req.method === 'GET') return json(await listInbox(e));
   if (path === '/api/inbox' && req.method === 'POST') {
-    await decide(e, await body(req));
+    await decide(e, await body(req),ctx);
     return json({ok:true});
   }
   if (path === '/api/pending' && req.method === 'GET') return json((await e.DB.prepare("SELECT id,card_id AS cardId,rating,expected_version AS version FROM reviews WHERE state='pending' ORDER BY created_at LIMIT 50").all()).results);
@@ -98,9 +98,9 @@ async function handle(req: Request, e: Env) {
   throw new HttpError(404, 'Not found.');
 }
 export default {
-  async fetch(req: Request, e: Env) {
+  async fetch(req: Request, e: Env, ctx?: ExecutionContext) {
     let response: Response;
-    try { response = await handle(req, e); }
+    try { response = await handle(req, e, ctx); }
     catch (error) {
       const status = error instanceof HttpError ? error.status : 500;
       const signInStatus = status === 401 && req.method === 'GET' && new URL(req.url).pathname === '/api/session'
