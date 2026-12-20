@@ -215,3 +215,31 @@ test('flagged due cards cannot enter the queue or receive a new review', async (
   assert.deepEqual(queue.cards, []);
   await assert.rejects(review(e, operation(flagged)), /flagged for fact checking/);
 });
+
+test('iPhone grant binds the owner login to one app verifier and can only be used once', async () => {
+  const {e} = fixture();
+  e.RATE_HASH_SECRET = 's'.repeat(32);
+  e.GITHUB_CLIENT_SECRET = 'test';
+  e.GITHUB_CLIENT_ID = 'test';
+  const verifier = 'a'.repeat(43);
+  const start = await worker.fetch(new Request(e.PUBLIC_ORIGIN + '/auth/login?ios_challenge=' + await hash(verifier)), e);
+  const state = new URL(start.headers.get('location')!).searchParams.get('state');
+  const headers = {cookie:start.headers.get('set-cookie')!.split(';')[0]};
+  globalThis.fetch = async url => Response.json(String(url).includes('access_token') ? {access_token:'test'} : {id:e.OWNER_GITHUB_ID});
+  const callback = await worker.fetch(new Request(e.PUBLIC_ORIGIN + '/auth/callback?code=test&state=' + state, {headers}), e);
+  const redirect = new URL(callback.headers.get('location')!);
+  assert.equal(redirect.protocol, 'com.devonzuegel.sunshinecards:');
+  const code = redirect.searchParams.get('code');
+  const exchange = (key: string) => worker.fetch(new Request(e.PUBLIC_ORIGIN + '/auth/ios', {
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,verifier:key}),
+  }), e);
+  assert.equal((await exchange('b'.repeat(43))).status,401);
+  const grant = await exchange(verifier);
+  assert.equal(grant.status,200);
+  const {token} = await grant.json() as {token:string};
+  const session = await worker.fetch(new Request(e.PUBLIC_ORIGIN + '/api/session', {
+    headers:{cookie:'__Host-cards_session=' + token},
+  }), e);
+  assert.equal(session.status,200);
+  assert.equal((await exchange(verifier)).status,401);
+});

@@ -8,6 +8,7 @@ import {
   cookie,
   getCookie,
   json,
+  body,
 } from "./core.ts";
 export async function session(req: Request, e: Env, mutate = false) {
   const token = getCookie(req, e, "session");
@@ -36,6 +37,24 @@ export function signInConfigured(e: Env) {
     !e.GITHUB_CLIENT_ID.startsWith("REPLACE") && e.RATE_HASH_SECRET?.length >= 32);
 }
 export async function auth(req: Request, e: Env, path: string) {
+  if (path === "/auth/ios" && req.method === "POST") {
+    // Only the app that started this flow holds the verifier. Never put a
+    // session credential in the custom-scheme URL.
+    const { code, verifier } = await body(req);
+    if (typeof code !== "string" || !/^[\w-]{32}$/.test(code) ||
+        typeof verifier !== "string" || !/^[\w-]{43}$/.test(verifier))
+      throw new HttpError(400, "Invalid sign-in request.");
+    const grant = await e.DB.prepare(
+      "DELETE FROM oauth_flows WHERE state_hash=? AND browser_hash=? AND expires_at>? RETURNING verifier",
+    ).bind("ios:" + await hash(code), await hash(verifier), now()).first<{ verifier: string }>();
+    if (!grant || grant.verifier !== e.OWNER_GITHUB_ID)
+      throw new HttpError(401, "Sign-in expired. Please try again.");
+    const token = random();
+    await e.DB.prepare(
+      "INSERT INTO sessions(token_hash,owner_id,csrf,expires_at) VALUES(?,?,?,?)",
+    ).bind(await hash(token), e.OWNER_GITHUB_ID, random(), now() + 604800).run();
+    return json({ token });
+  }
   if (path === "/auth/logout" && req.method === "POST") {
     const s = await session(req, e, true);
     await e.DB.prepare("DELETE FROM sessions WHERE token_hash=?")
@@ -61,13 +80,16 @@ export async function auth(req: Request, e: Env, path: string) {
     );
   const callback = `${e.PUBLIC_ORIGIN}/auth/callback`;
   if (path === "/auth/login") {
+    const challenge = new URL(req.url).searchParams.get("ios_challenge");
+    if (challenge !== null && !/^[\w-]{43}$/.test(challenge))
+      throw new HttpError(400, "Invalid sign-in challenge.");
     const state = random(),
       browser = random(),
       verifier = random(32);
     await e.DB.prepare(
       "INSERT INTO oauth_flows(state_hash,browser_hash,verifier,expires_at) VALUES(?,?,?,?)",
     )
-      .bind(await hash(state), await hash(browser), verifier, now() + 600)
+      .bind(await hash(state), await hash(browser), challenge ? verifier + "." + challenge : verifier, now() + 600)
       .run();
     const u = new URL("https://github.com/login/oauth/authorize");
     u.search = new URLSearchParams({
@@ -111,6 +133,7 @@ export async function auth(req: Request, e: Env, path: string) {
       400,
       "Sign-in expired or was already used. Start again.",
     );
+  const [githubVerifier, iosChallenge] = flow.verifier.split(".");
   const tr = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
     headers: {
@@ -122,7 +145,7 @@ export async function auth(req: Request, e: Env, path: string) {
       client_secret: e.GITHUB_CLIENT_SECRET,
       code,
       redirect_uri: callback,
-      code_verifier: flow.verifier,
+      code_verifier: githubVerifier,
     }),
     signal: AbortSignal.timeout(10000),
   });
@@ -144,6 +167,19 @@ export async function auth(req: Request, e: Env, path: string) {
   // Provider token is only used in this request; it is never persisted or returned.
   if (String(user.id) !== e.OWNER_GITHUB_ID)
     throw new HttpError(403, "This dashboard is available only to its owner.");
+  if (iosChallenge) {
+    const code = random();
+    await e.DB.prepare(
+      "INSERT INTO oauth_flows(state_hash,browser_hash,verifier,expires_at) VALUES(?,?,?,?)",
+    ).bind("ios:" + await hash(code), iosChallenge, e.OWNER_GITHUB_ID, now() + 90).run();
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: "com.devonzuegel.sunshinecards://login?code=" + code,
+        "Set-Cookie": cookie(e, "oauth", "", 0),
+      },
+    });
+  }
   const sessionToken = random(),
     csrf = random();
   const old = getCookie(req, e, "session");
