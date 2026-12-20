@@ -418,3 +418,12 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   .importance-chips span { padding:7px; }
 }
 #inbox .draft-status { display:inline-block; font-size:13px; background:var(--highlight); color:var(--accent); padding:4px 10px; border-radius:16px; margin-bottom:12px; }
+
+.rich-text { display:block; white-space:pre-wrap; overflow-wrap:anywhere; min-height:1.6em; cursor:text; }
+.rich-text:empty::before { content:attr(data-placeholder); color:var(--muted); pointer-events:none; }
+.library-editor .rich-text { outline:none; overflow-wrap:anywhere; }
+.library-editor .rich-text:focus { box-shadow:0 1px var(--muted); }
+#review-editor .rich-text, #inbox .rich-text { width:100%; min-height:4em; padding:9px 12px; font-size:16px; border:1px solid var(--line); border-radius:7px; color:var(--ink); }
+.format-bar { position:fixed; z-index:1000; display:flex; border:1px solid var(--line); border-radius:9px; background:Canvas; color:CanvasText; box-shadow:0 3px 12px #0002; padding:2px; }
+.format-bar button { width:38px; height:36px; padding:0; font:17px Georgia,serif; color:inherit; border:0; border-radius:6px; background:transparent; }
+.format-bar button:hover,.format-bar button[aria-pressed=true] { background:#357b5740; }

@@ -1,6 +1,6 @@
 import { isImportance } from './schedule.ts';
 import { HttpError, type Env } from './core.ts';
-import { answerParts, card, notion, reviewFlag } from './notion.ts';
+import { answerParts, card, notion, reviewFlag, richPieces } from './notion.ts';
 
 const rules = [
   { key: 'auto:fundraise', label: 'Esmeralda fundraise', pattern: /\besmeralda numbers\b|\besmeralda\b.*\b(fundrais\w*|investor\w*|capitalization|equity|raise|irr)\b/i },
@@ -15,7 +15,7 @@ const miscellaneous = { key: 'auto:misc', label: 'Miscellaneous & trivia' };
 export const suggestedGroups = [...rules.map(({key, label}) => ({key, label})), miscellaneous];
 
 export function groupsFor(item: { title: string; prompt: string; tags: string[] }) {
-  const text = `${item.title}\n${item.prompt}`;
+  const text = `${item.title}\n${item.prompt}`.replace(/[\uE000-\uE007]/g,'');
   const matches = rules.filter(rule => rule.pattern.test(text)).map(rule => rule.key);
   return [...(matches.length ? matches : [miscellaneous.key]), ...item.tags.map(tag => `tag:${tag}`)];
 }
@@ -74,7 +74,7 @@ export async function updateCard(env: Env, input: {
     if (typeof value !== 'string' || value.length > 2000 || (key === 'title' && !value.trim())) {
       throw new HttpError(400, 'A title is required. Each text field can contain up to 2,000 characters.');
     }
-    properties[property] = {[type]: value ? [{type:'text', text:{content:value}}] : []};
+    properties[property] = {[type]: type==='rich_text' ? richPieces(value) : value ? [{type:'text', text:{content:value}}] : []};
   }
   if (Array.isArray(tags)) {
     const names = [...new Set<string>(tags.map(tag => tag.trim()))];
@@ -96,7 +96,7 @@ export async function updateCard(env: Env, input: {
         type:'text', text:{content, ...(url ? {link:{url}} : {})},
       });
       properties.Answer = { rich_text: [
-        ...(input.answer ? [piece(input.answer)] : []), piece('\n\nSources: '),
+        ...richPieces(input.answer), piece('\n\nSources: '),
         ...sources.flatMap(({label, href}, index) => [
           ...(index ? [piece(' · ')] : []), piece(label, href),
         ]),

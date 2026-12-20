@@ -7,6 +7,106 @@ const reviewPath = '/remember/';
 if (location.pathname === libraryPath + '.html') history.replaceState(null, '', libraryPath);
 const API = 'https://cards-api.devonzuegel.com';
 const $ = id => document.getElementById(id);
+
+function showRich(el, value) {
+  el.replaceChildren();
+  let mask=0;
+  for(const part of value.split(/([\uE000-\uE007])/)){
+    if(!part) continue;
+    if(/^[\uE000-\uE007]$/.test(part)){ mask=part.charCodeAt(0)-0xe000; continue; }
+    let parent=el;
+    for(const [bit,tag] of [[1,'b'],[2,'i'],[4,'u']]){
+      if(mask&bit) parent=parent.appendChild(document.createElement(tag));
+    }
+    parent.append(document.createTextNode(part));
+  }
+}
+
+function readRich(el) {
+  let result='',current=0;
+  function write(text,mask){
+    text=text.replace(/[\uE000-\uE007]/g,'');
+    if(!text) return;
+    if(current!==mask) result+=String.fromCharCode(0xe000+mask);
+    current=mask;
+    result+=text;
+  }
+  function walk(node,mask){
+    if(node.nodeType===3) return write(node.data,mask);
+    if(node.nodeType!==1) return;
+    if(node.tagName==='BR') return node.nextSibling && write('\n',mask);
+    const s=node.style;
+    if(/^(B|STRONG)$/.test(node.tagName)||s.fontWeight==='bold'||Number(s.fontWeight)>=600) mask|=1;
+    if(/^(I|EM)$/.test(node.tagName)||s.fontStyle==='italic') mask|=2;
+    if(node.tagName==='U'||s.textDecoration.includes('underline')) mask|=4;
+    if(node.previousSibling && /^(DIV|P)$/.test(node.tagName)) write('\n',0);
+    node.childNodes.forEach(child=>walk(child,mask));
+  }
+  el.childNodes.forEach(child=>walk(child,0));
+  return result+(current?'\uE000':'');
+}
+
+function richField(el,label){
+  el.classList.add('rich-text');
+  el.contentEditable='true';
+  el.setAttribute('role','textbox');
+  el.setAttribute('aria-multiline','true');
+  el.setAttribute('aria-label',label);
+  Object.defineProperty(el,'value',{get:()=>readRich(el),set:v=>showRich(el,v||'')});
+  el.onpaste=e=>{
+    e.preventDefault();
+    document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));
+  };
+  el.ondrop=e=>e.preventDefault();
+  el.onbeforeinput=e=>{
+    if(e.inputType==='insertParagraph'){
+      e.preventDefault();
+      document.execCommand('insertLineBreak');
+    }
+  };
+  el.onkeydown=e=>{
+    const cmd={b:'bold',i:'italic',u:'underline'}[e.key.toLowerCase()];
+    if(cmd && (e.metaKey||e.ctrlKey)){
+      e.preventDefault();
+      document.execCommand(cmd);
+    }
+  };
+  el.addEventListener('focus',()=>{
+    const bar=document.createElement('div');
+    bar.className='format-bar';
+    bar.setAttribute('role','toolbar');
+    bar.setAttribute('aria-label','Text formatting');
+    for(const cmd of ['Bold','Italic','Underline']){
+      const btn=bar.appendChild(document.createElement('button'));
+      btn.type='button';
+      btn.title=cmd;
+      btn.setAttribute('aria-label',cmd);
+      btn.appendChild(document.createElement(cmd[0].toLowerCase())).textContent=cmd[0];
+      btn.onmousedown=e=>e.preventDefault();
+      btn.onclick=()=>{document.execCommand(cmd.toLowerCase());update()};
+    }
+    const host=el.closest('dialog')||document.body;
+    host.append(bar);
+    function update(){
+      const rect=el.getBoundingClientRect();
+      bar.style.left=Math.max(4,Math.min(rect.left,innerWidth-bar.offsetWidth-4))+'px';
+      bar.style.top=Math.max(4,rect.top-bar.offsetHeight-4)+'px';
+      for(const btn of bar.children) btn.setAttribute('aria-pressed',String(document.queryCommandState(btn.title.toLowerCase())));
+    }
+    update();
+    document.addEventListener('selectionchange',update);
+    document.addEventListener('scroll',update,true);
+    el.addEventListener('blur',()=>{
+      bar.remove();
+      document.removeEventListener('selectionchange',update);
+      document.removeEventListener('scroll',update,true);
+    },{once:true});
+  });
+  return el;
+}
+richField($('review-edit-prompt'),'Question');
+richField($('review-edit-answer'),'Answer');
+
 let csrf = '', pushKey = null, demo = false, queue = [], reviewed = 0, total = 0, busy = false, revealed = false;
 let registration;
 let syncPromise;
@@ -106,7 +206,7 @@ function drawSources(container, sources = []) {
 function drawCard(focus = false) {
   if (!queue.length) return finish();
   const c = queue[0]; revealed = false;
-  $('prompt').textContent = c.prompt;
+  showRich($('prompt'), c.prompt);
   const pair = reviewPair(c.title);
   const hasCapitalizationContext = pair?.key === 'Esmeralda numbers — Total capitalization';
   $('capitalization-context').hidden = !hasCapitalizationContext;
@@ -117,7 +217,7 @@ function drawCard(focus = false) {
       else label.removeAttribute('aria-current');
     }
   }
-  $('answer').textContent = c.answer || 'No answer yet. Add one in Notion before reviewing this card.';
+  showRich($('answer'), c.answer || 'No answer yet. Add one in Notion before reviewing this card.');
   drawSources($('answer-sources'), c.sources);
   $('tags-open').hidden = demo;
   $('review-edit-open').hidden = demo || !csrf;
@@ -399,7 +499,7 @@ $('sign-out').onclick = async () => {
   catch (error) { notice(error.message); }
 };
 document.addEventListener('keydown', event => {
-  if (!$('study-view').hidden || document.querySelector('dialog[open]') || !$('progress-view').hidden || event.metaKey || event.ctrlKey || event.altKey || /INPUT|SELECT|TEXTAREA|BUTTON|A/.test(event.target.tagName) || $('review').hidden) return;
+  if (event.target.isContentEditable || !$('study-view').hidden || document.querySelector('dialog[open]') || !$('progress-view').hidden || event.metaKey || event.ctrlKey || event.altKey || /INPUT|SELECT|TEXTAREA|BUTTON|A/.test(event.target.tagName) || $('review').hidden) return;
   if (!revealed && (event.code === 'Space' || event.key === 'Enter')) { event.preventDefault(); reveal(); }
   if (revealed && /^[1-4]$/.test(event.key)) { event.preventDefault(); rate(['again','hard','good','easy'][Number(event.key)-1]); }
 });
@@ -897,7 +997,7 @@ function drawLibrary() {
       ? !priorityScopes.length || priorityScopes.some(scope => scopes.includes(scope))
       : !filter.value || scopes.includes(filter.value);
     return matches &&
-      [card.title, card.prompt, card.answer, ...card.groups, ...card.tags].join(' ').toLowerCase().includes(search);
+      [card.title, card.prompt, card.answer, ...card.groups, ...card.tags].join(' ').replace(/[\uE000-\uE007]/g,'').toLowerCase().includes(search);
   });
   for (const key of ['card', 'due', 'added', 'edited']) {
     $('library-sort-' + key).parentElement.setAttribute('aria-sort',
@@ -1033,11 +1133,12 @@ function libraryRow(card) {
     editor.className = `library-editor library-${key}`;
     const measure = document.createElement('div');
     measure.setAttribute('aria-hidden', 'true');
-    const field = document.createElement('textarea');
+    const field = key==='title' ? document.createElement('textarea') : richField(document.createElement('span'),label);
     field.rows = 1;
     field.maxLength = 2000;
     field.setAttribute('aria-label', `${label} for ${card.title}`);
     field.placeholder = `Add ${label.toLowerCase()}`;
+    if(key!=='title') field.dataset.placeholder=field.placeholder;
     field.value = draft.changes[key] ?? original;
     function fit() {
       // The zero-width character keeps a final blank line measurable.
@@ -1051,7 +1152,8 @@ function libraryRow(card) {
     field.onblur = () => void saveLibraryDraft(card.id);
     fit();
     fields.set(key, {field, fit});
-    editor.append(measure, field);
+    if(key==='title') editor.append(measure);
+    editor.append(field);
     cell.append(editor);
   }
 
@@ -1320,7 +1422,7 @@ function drawInbox(){
         return;
       }
       const box=append(parent,'label',label);
-      const control=append(box,rows?'textarea':'input');
+      const control=rows ? richField(append(box,'div'),label) : append(box,'input');
       if(rows)control.rows=rows;
       control.value=item[key]; fields[key]=control;
       control.oninput=()=>{item[key]=control.value};

@@ -1,5 +1,5 @@
 import { Env, HttpError } from './core.ts';
-import { notion } from './notion.ts';
+import { notion, richPieces } from './notion.ts';
 import { isImportance } from './schedule.ts';
 
 const conflict = () => new HttpError(409,'This item changed. Refresh Inbox before continuing.');
@@ -20,8 +20,8 @@ export function properties(data:any) {
     throw new HttpError(400,'Include a title, question, answer, one tag and a linked HTTPS source.');
   }
   const piece=(content:string)=>({type:'text',text:{content}});
-  return {Card:{title:[piece(title)]}, Prompt:{rich_text:[piece(prompt)]},
-    Answer:{rich_text:[piece(answer),piece('\n\nSource: '),{type:'text',text:{content:source,link:{url}}}]},
+  return {Card:{title:[piece(title)]}, Prompt:{rich_text:richPieces(prompt)},
+    Answer:{rich_text:[...richPieces(answer),piece('\n\nSource: '),{type:'text',text:{content:source,link:{url}}}]},
     Tags:{multi_select:[{name:tag.trim()}]}, Importance:{select:{name:importance}}};
 }
 

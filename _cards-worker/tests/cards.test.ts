@@ -298,3 +298,15 @@ test('importance in Notion controls both suggested intervals and confirmed write
     assert.equal(writes(),2);
   }
 });
+
+import {encodeRich, richPieces} from '../src/notion.ts';
+test('combined emphasis survives Notion and keeps linked sources separate',async()=>{
+  const {answerParts}=await import('../src/notion.ts');
+  for(let i=1;i<=7;i++){
+    const value='before '+String.fromCharCode(0xe000+i)+'styled\ntext\uE000 after';
+    const runs=richPieces(value);
+    assert.equal(encodeRich(runs),value);
+    assert.equal(runs[1].annotations?.underline,Boolean(i&4));
+    assert.equal(answerParts([...runs,{plain_text:'\n\nSource: '},{plain_text:'Model',href:'https://example.com'}]).answer,value);
+  }
+});

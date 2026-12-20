@@ -16,7 +16,7 @@ export const reviewFlag = 'Needs fact check';
 export function answerParts(values: any[] = []) {
   const full = plain(values);
   const footer = /\n\s*Sources?:\s*/i.exec(full);
-  if (!footer) return {answer:full, sources:[]};
+  if (!footer) return {answer:encodeRich(values), sources:[]};
   const sources = [];
   let offset = 0;
   for (const value of values) {
@@ -27,7 +27,7 @@ export function answerParts(values: any[] = []) {
     }
     offset += label.length;
   }
-  return sources.length ? {answer:full.slice(0, footer.index).trimEnd(), sources} : {answer:full, sources};
+  return sources.length ? {answer:encodeRich(values,full.slice(0, footer.index).trimEnd().length), sources} : {answer:encodeRich(values), sources};
 }
 
 export function card(page: any) {
@@ -37,8 +37,8 @@ export function card(page: any) {
   const interval = p['Interval (days)']?.number ?? null, ease = p.Ease?.number ?? null;
   return {
     id: page.id, version: page.last_edited_time, createdAt: page.created_time, title: plain(p.Card?.title),
-    rawPrompt: plain(p.Prompt?.rich_text),
-    prompt: plain(p.Prompt?.rich_text) || plain(p.Card?.title), ...answerParts(p.Answer?.rich_text),
+    rawPrompt: encodeRich(p.Prompt?.rich_text),
+    prompt: encodeRich(p.Prompt?.rich_text) || plain(p.Card?.title), ...answerParts(p.Answer?.rich_text),
     due: p.Due?.date?.start ?? null, interval, ease, importance,
     tags: (p.Tags?.multi_select ?? []).map((x: any)=>x.name),
     url: `https://www.notion.so/${page.id.replaceAll('-', '')}`,
@@ -120,4 +120,38 @@ export async function review(e: Env, input: any) {
   }
   await e.DB.prepare("UPDATE reviews SET state='done' WHERE id=?").bind(id).run();
   return result;
+}
+
+// Inline style changes in the app's string fields. Only native runs go to Notion.
+export function encodeRich(values:any[]=[], remaining=Infinity) {
+  let result='', current=0;
+  for(const value of values) {
+    if(remaining<=0) break;
+    const part=plain([value]).slice(0,remaining).replace(/[\uE000-\uE007]/g,'');
+    remaining-=part.length;
+    if(!part) continue;
+    const a=value.annotations;
+    const mask=(a?.bold?1:0)|(a?.italic?2:0)|(a?.underline?4:0);
+    if(mask!==current) result+=String.fromCharCode(0xe000+mask);
+    result+=part;
+    current=mask;
+  }
+  return result+(current?'\uE000':'');
+}
+
+export function richPieces(value:string) {
+  let mask=0;
+  const pieces=[];
+  for(const content of value.split(/([\uE000-\uE007])/)) {
+    if(!content) continue;
+    if(/^[\uE000-\uE007]$/.test(content)) {
+      mask=content.charCodeAt(0)-0xe000;
+      continue;
+    }
+    pieces.push({type:'text',text:{content},...(mask?{annotations:{
+      bold:Boolean(mask&1),italic:Boolean(mask&2),underline:Boolean(mask&4)
+    }}:{})});
+  }
+  if(pieces.length>90) throw new HttpError(400,'Too many formatting changes. Simplify the formatting and try again.');
+  return pieces;
 }
