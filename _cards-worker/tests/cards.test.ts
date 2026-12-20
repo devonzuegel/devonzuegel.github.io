@@ -243,3 +243,34 @@ test('iPhone grant binds the owner login to one app verifier and can only be use
   assert.equal(session.status,200);
   assert.equal((await exchange(verifier)).status,401);
 });
+
+test('review and library round-trip opaque Notion cursors across pages', async () => {
+  const {e,db} = fixture();
+  const token = 'b'.repeat(32);
+  db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(await hash(token), 'owner', 'csrf', Math.floor(Date.now()/1000)+600);
+  const headers = {cookie:'__Host-cards_session=' + token};
+  const cursor = 'opaque:' + 'x'.repeat(160) + '+/==&%';
+  const cardPage = {...page(e), object:'page'};
+  for (const path of ['/api/cards', '/api/library']) {
+    const received: unknown[] = [];
+    globalThis.fetch = async (_url, init) => {
+      const query = JSON.parse(init!.body as string);
+      received.push(query.start_cursor);
+      return Response.json({results:[cardPage], has_more:received.length === 1, next_cursor:received.length === 1 ? cursor : null});
+    };
+    const url = new URL(path, e.PUBLIC_ORIGIN);
+    const first = await worker.fetch(new Request(url, {headers}), e);
+    const initial = await first.json() as {cursor:string};
+    url.searchParams.set('cursor', initial.cursor);
+    const second = await worker.fetch(new Request(url, {headers}), e);
+    assert.equal(second.status, 200);
+    assert.deepEqual(received, [undefined, cursor]);
+    assert.equal((await second.json() as {cursor:null}).cursor, null);
+    assert.match(initial.cursor, /^[A-Za-z0-9._-]+$/);
+    url.searchParams.set('cursor', 'old-page-id');
+    assert.equal((await worker.fetch(new Request(url, {headers}), e)).status, 200);
+    assert.equal(received.at(-1), 'old-page-id');
+    url.searchParams.set('cursor', 'x'.repeat(20000));
+    assert.equal((await worker.fetch(new Request(url, {headers}), e)).status, 400);
+  }
+});

@@ -1,9 +1,33 @@
 import { auth, session, signInConfigured } from './auth.ts';
-import { Env, HttpError, body, hash, json, now } from './core.ts';
+import { Env, HttpError, b64, body, hash, json, now } from './core.ts';
 import { nextDuePage, review } from './notion.ts';
 import { reminders, sendPush, validateSubscription } from './push.ts';
 import { groupOptions, groupsFor, libraryPage, updateCard, updateCardTags } from './groups.ts';
 import { progress } from './progress.ts';
+
+// Notion cursors are opaque. Use a URL-safe envelope so Safari and URLSession
+// send the same bytes even when the original cursor includes '+' or '='.
+function pageResponse(page: { cards: unknown[]; cursor: string | null }) {
+  const cursor = page.cursor ? 'v1.' + b64(new TextEncoder().encode(page.cursor)) : null;
+  return json({ cards: page.cards, cursor });
+}
+
+function pageCursor(url: URL) {
+  const value = url.searchParams.get('cursor');
+  if (!value) return undefined;
+  if (value.length > 16384) throw new HttpError(400, 'Page cursor is too long.');
+  // An already-open client may still have an unwrapped cursor.
+  if (!value.startsWith('v1.')) return value;
+  try {
+    const encoded = value.slice(3).replaceAll('-', '+').replaceAll('_', '/');
+    const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+    if (!bytes.length) throw new Error();
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new HttpError(400, 'Invalid page cursor. Refresh and try again.');
+  }
+}
+
 async function handle(req: Request, e: Env) {
   const url = new URL(req.url), path = url.pathname;
   if (req.method === 'OPTIONS') {
@@ -17,22 +41,19 @@ async function handle(req: Request, e: Env) {
   if (path === '/api/progress' && req.method === 'GET') return json(await progress(e));
   if (path === '/api/groups' && req.method === 'GET') return json(await groupOptions(e));
   if (path === '/api/library' && req.method === 'GET') {
-    const cursor = url.searchParams.get('cursor') || undefined;
-    if (cursor && !/^[\w-]{1,100}$/.test(cursor)) throw new HttpError(400, 'Invalid library cursor.');
-    return json(await libraryPage(e, cursor));
+    return pageResponse(await libraryPage(e, pageCursor(url)));
   }
   if (path === '/api/card' && req.method === 'POST') return json(await updateCard(e, await body(req)));
   if (path === '/api/card-tags' && req.method === 'POST') return json(await updateCardTags(e, await body(req)));
   if (path === '/api/cards' && req.method === 'GET') {
     const settings: any = await e.DB.prepare('SELECT * FROM settings WHERE id=1').first();
-    const cursor = url.searchParams.get('cursor') || undefined;
-    if (cursor && !/^[\w-]{1,100}$/.test(cursor)) throw new HttpError(400, 'Invalid queue cursor.');
+    const cursor = pageCursor(url);
     const groups = url.searchParams.getAll('group');
     if (groups.length > 100 || groups.some(group => group.length > 105)) throw new HttpError(400, 'Too many review groups.');
     const at = new Date();
     const matches = groups.length ? (item: Parameters<typeof groupsFor>[0]) =>
       groupsFor(item).some(group => groups.includes(group)) : undefined;
-    return json(await nextDuePage(e, settings.timezone, at, cursor, matches));
+    return pageResponse(await nextDuePage(e, settings.timezone, at, cursor, matches));
   }
   if (path === '/api/review' && req.method === 'POST') return json(await review(e, await body(req)));
   if (path === '/api/settings' && req.method === 'GET') {
