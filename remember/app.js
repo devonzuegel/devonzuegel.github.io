@@ -248,6 +248,7 @@ async function start() {
     $('review-filters').hidden = false;
     showGroupSummary();
     if (!session.notionReady) { notice('Your sign-in works. The Notion connection still needs to be configured.'); return; }
+    void resumeLibraryEdits();
     await loadQueue();
   } catch (error) {
     if (error.status === 401 && $('sign-in').hidden) {
@@ -527,6 +528,127 @@ $('tags-save').onclick = async () => {
 
 let libraryCards, libraryLoading = false;
 const libraryDrafts = new Map();
+const libraryEditPrefix = 'sunshine-library-edit:';
+const libraryFields = ['title', 'prompt', 'answer', 'tags'];
+let libraryRetryTimer;
+let reconnecting = false;
+
+function newLibraryDraft(version) {
+  return { version, changes:{}, base:{}, stored:{}, message:'' };
+}
+
+function readLibraryEdits() {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(libraryEditPrefix)) continue;
+      const [id, field] = key.slice(libraryEditPrefix.length).split(':');
+      if (!/^[a-f0-9-]{36}$/i.test(id) || !libraryFields.includes(field)) continue;
+      const raw = localStorage.getItem(key);
+      let edit;
+      try { edit = JSON.parse(raw); } catch { continue; }
+      const valid = field === 'tags'
+        ? Array.isArray(edit?.value) && Array.isArray(edit?.base)
+          && [...edit.value, ...edit.base].every(tag => typeof tag === 'string')
+        : typeof edit?.value === 'string' && typeof edit?.base === 'string';
+      if (!valid) continue;
+      const draft = libraryDrafts.get(id) ?? newLibraryDraft(edit.version);
+      if (draft.saving || Object.hasOwn(draft.changes, field)) continue;
+      draft.changes[field] = edit.value;
+      draft.base[field] = edit.base;
+      draft.stored[field] = raw;
+      draft.ready = !draft.conflict;
+      libraryDrafts.set(id, draft);
+    }
+  } catch {
+    // In private browsing or when storage is unavailable, the open tab can still save online.
+  }
+}
+
+function persistLibraryEdit(id, draft, field, overwrite = false) {
+  const key = libraryEditPrefix + id + ':' + field;
+  try {
+    if (!overwrite && localStorage.getItem(key) !== (draft.stored[field] ?? null)) return;
+    if (Object.hasOwn(draft.changes, field)) {
+      const raw = JSON.stringify({
+        value:draft.changes[field], base:draft.base[field], version:draft.version,
+        token:crypto.randomUUID(),
+      });
+      localStorage.setItem(key, raw);
+      draft.stored[field] = raw;
+    } else {
+      localStorage.removeItem(key);
+      delete draft.stored[field];
+      delete draft.base[field];
+    }
+    draft.storageError = false;
+  } catch {
+    draft.storageError = true;
+    draft.message = 'This browser could not keep your edit on this device. Keep this tab open until it saves.';
+  }
+}
+
+const sameLibraryValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+function stageLibraryEdit(card, draft, field, value) {
+  if (!draft.conflict) draft.message = '';
+  if (!Object.hasOwn(draft.base, field)) draft.base[field] = editableValue(card, field);
+  if (!draft.saving && sameLibraryValue(value, editableValue(card, field))) delete draft.changes[field];
+  else draft.changes[field] = value;
+  persistLibraryEdit(card.id, draft, field, Object.hasOwn(draft.changes, field));
+}
+
+function reconcileLibraryDraft(card, draft) {
+  let conflict = false;
+  for (const field of Object.keys(draft.changes)) {
+    const current = editableValue(card, field);
+    if (sameLibraryValue(current, draft.changes[field])) {
+      delete draft.changes[field];
+      persistLibraryEdit(card.id, draft, field);
+    } else if (!sameLibraryValue(current, draft.base[field])) conflict = true;
+  }
+  draft.version = card.version;
+  draft.conflict = conflict;
+  if (conflict) {
+    draft.ready = false;
+    draft.message = 'This field also changed in Notion. Your edit is kept here.';
+  } else if (!Object.keys(draft.changes).length) {
+    draft.ready = false;
+    draft.message = '';
+  }
+}
+
+async function resumeLibraryEdits() {
+  clearTimeout(libraryRetryTimer);
+  if (demo || !navigator.onLine) return;
+  readLibraryEdits();
+  if (![...libraryDrafts.values()].some(draft => Object.keys(draft.changes).length)) return;
+  if (!csrf) {
+    if (reconnecting) return;
+    reconnecting = true;
+    try { await start(); } finally { reconnecting = false; }
+    return;
+  }
+  if (libraryLoading || [...libraryDrafts.values()].some(draft => draft.saving)) {
+    scheduleLibraryRetry();
+    return;
+  }
+  const activeEditor = document.activeElement?.closest('.library-editor');
+  if (activeEditor) {
+    scheduleLibraryRetry();
+    return;
+  }
+  for (const draft of libraryDrafts.values()) {
+    if (Object.keys(draft.changes).length) draft.ready = true;
+  }
+  await loadLibrary();
+}
+
+function scheduleLibraryRetry() {
+  clearTimeout(libraryRetryTimer);
+  libraryRetryTimer = setTimeout(() => void resumeLibraryEdits(), 15000);
+}
+
+addEventListener('online', () => void resumeLibraryEdits());
 let libraryToastTimer;
 let libraryToastAction;
 function hideLibraryToast() {
@@ -567,6 +689,14 @@ async function saveLibraryDraft(cardId, undoing = false) {
   draft.ready = false;
   const changes = { ...draft.changes };
   if (!Object.keys(changes).length) return;
+  if (!navigator.onLine || !csrf) {
+    draft.message = draft.storageError
+      ? 'Keep this tab open. The edit could not be stored on this device.'
+      : 'Edit kept on this device. It will sync when you’re online and signed in.';
+    draft.render?.();
+    showLibraryToast(draft.message, undefined, {error:true});
+    return;
+  }
   const previous = Object.fromEntries(Object.keys(changes).map(key => [key, editableValue(card, key)]));
   draft.saving = true;
   draft.message = '';
@@ -585,8 +715,9 @@ async function saveLibraryDraft(cardId, undoing = false) {
     } else if (queue[0]?.id === cardId) drawCard();
     draft.version = updated.version;
     for (const key of Object.keys(changes)) {
-      if (Object.hasOwn(draft.changes, key) &&
-          JSON.stringify(draft.changes[key]) === JSON.stringify(changes[key])) delete draft.changes[key];
+      if (sameLibraryValue(draft.changes[key], changes[key])) delete draft.changes[key];
+      else draft.base[key] = editableValue(updated, key);
+      persistLibraryEdit(cardId, draft, key);
     }
     if (undoing) showLibraryToast('Edit undone');
     else showLibraryToast('Saved to Notion', () => {
@@ -596,14 +727,14 @@ async function saveLibraryDraft(cardId, undoing = false) {
         showLibraryToast('This card has newer edits.');
         return;
       }
-      openDraft.changes = previous;
+      for (const [key, value] of Object.entries(previous)) stageLibraryEdit(card, openDraft, key, value);
       openDraft.render?.();
       void saveLibraryDraft(cardId, true);
     });
   } catch (error) {
     draft.conflict = error.status === 409;
     draft.message = draft.conflict
-      ? 'Card changed in Notion. Refresh, then retry to apply your edits.'
+      ? 'Card changed in Notion. Checking for conflicts…'
       : !navigator.onLine
         ? 'You’re offline. Your edit is still pending.'
         : error.status
@@ -614,6 +745,7 @@ async function saveLibraryDraft(cardId, undoing = false) {
       { label:'Retry', error:true },
     );
     draft.ready = false;
+    if ((!error.status || error.status === 409 || error.status >= 500) && navigator.onLine) scheduleLibraryRetry();
   } finally {
     draft.saving = false;
     draft.render?.();
@@ -680,7 +812,8 @@ function drawLibrary() {
 }
 
 async function loadLibrary() {
-  if (libraryLoading || [...libraryDrafts.values()].some(draft => draft.saving)) return;
+  if (libraryLoading || !csrf || [...libraryDrafts.values()].some(draft => draft.saving)) return;
+  readLibraryEdits();
   libraryLoading = true;
   $('library-refresh').disabled = true;
   $('library-status').textContent = 'Loading cards from Notion…';
@@ -696,29 +829,34 @@ async function loadLibrary() {
     } while (cursor);
     groupOptions = await optionsRequest || groupOptions;
     libraryCards = cards;
+    let conflict;
     for (const card of cards) {
       const draft = libraryDrafts.get(card.id);
       if (!draft) continue;
-      if (!Object.keys(draft.changes).length) {
-        draft.version = card.version;
-        draft.conflict = false;
-      } else if (draft.conflict) {
-        draft.version = card.version;
-        draft.conflict = false;
-        draft.ready = false;
-        draft.message = 'Your edits are still here. Retry to apply them.';
-      }
+      reconcileLibraryDraft(card, draft);
+      if (draft.conflict) conflict ??= card;
+    }
+    if (conflict) {
+      showLibraryToast('Notion changed a field you edited. Your edit is kept on this device.', () => {
+        showLibrary(true);
+        $('library-filter').value = '';
+        $('library-search').value = conflict.title;
+        drawLibrary();
+        $('library-title').focus();
+      }, {label:'View edit', error:true});
     }
     showGroupSummary();
     drawLibrary();
   } catch (error) {
     $('library-status').textContent = error.message;
+    if (navigator.onLine && csrf && [...libraryDrafts.values()].some(draft => draft.ready)) scheduleLibraryRetry();
+    return;
   } finally {
     libraryLoading = false;
     $('library-refresh').disabled = false;
-    for (const [id, draft] of libraryDrafts) {
-      if (draft.ready) void saveLibraryDraft(id);
-    }
+  }
+  for (const [id, draft] of libraryDrafts) {
+    if (draft.ready) void saveLibraryDraft(id);
   }
 }
 
@@ -735,7 +873,7 @@ $('library-search').oninput = drawLibrary;
 $('library-filter').onchange = drawLibrary;
 function libraryRow(card) {
   const row = document.createElement('tr');
-  const draft = libraryDrafts.get(card.id) ?? {version:card.version, changes:{}, message:''};
+  const draft = libraryDrafts.get(card.id) ?? newLibraryDraft(card.version);
   libraryDrafts.set(card.id, draft);
   const fields = new Map();
   function pills(values, kind) {
@@ -755,12 +893,24 @@ function libraryRow(card) {
   const retry = document.createElement('button');
   retry.className = 'quiet';
   retry.textContent = 'Retry';
-  retry.onclick = () => void saveLibraryDraft(card.id);
+  retry.onclick = () => {
+    if (draft.conflict) {
+      draft.conflict = false;
+      draft.version = card.version;
+      for (const field of Object.keys(draft.changes)) {
+        draft.base[field] = editableValue(card, field);
+        persistLibraryEdit(card.id, draft, field);
+      }
+    }
+    void saveLibraryDraft(card.id);
+  };
 
   function updateActions() {
     status.textContent = draft.message;
     status.hidden = !draft.message;
-    retry.hidden = !draft.message || draft.saving || draft.conflict;
+    retry.textContent = draft.conflict ? 'Use my edit' : 'Retry';
+    retry.hidden = !draft.message || draft.saving || !Object.keys(draft.changes).length ||
+      draft.message === 'Card changed in Notion. Checking for conflicts…';
   }
 
   function addField(cell, key, label, original) {
@@ -780,9 +930,7 @@ function libraryRow(card) {
     }
     field.oninput = () => {
       fit();
-      if (field.value === editableValue(card, key) && !draft.saving) delete draft.changes[key];
-      else draft.changes[key] = field.value;
-      if (!draft.conflict) draft.message = '';
+      stageLibraryEdit(card, draft, key, field.value);
       updateActions();
     };
     field.onblur = () => void saveLibraryDraft(card.id);
@@ -831,9 +979,7 @@ function libraryRow(card) {
     add.setAttribute('aria-label', 'Add Notion tag');
 
     function changeTags(next) {
-      if (!draft.saving && JSON.stringify(next) === JSON.stringify(card.tags)) delete draft.changes.tags;
-      else draft.changes.tags = next;
-      if (!draft.conflict) draft.message = '';
+      stageLibraryEdit(card, draft, 'tags', next);
       drawTags(true);
       displayedTags = JSON.stringify(draft.changes.tags ?? card.tags);
       void saveLibraryDraft(card.id);

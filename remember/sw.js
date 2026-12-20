@@ -1,6 +1,27 @@
 // Deliberately cache no private cards, answers, sessions, or API responses.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+// Keep the offline page public. Pending edits stay in the Library's local storage.
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.mode !== 'navigate' || url.origin !== self.location.origin || url.pathname !== '/remember/') return;
+  event.respondWith(fetch(request).catch(() => new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Sunshine Cards is offline</title>
+    <style>
+      body { max-width:34rem; margin:12vh auto; padding:0 24px; font:16px/1.6 system-ui,sans-serif; }
+      h1 { font:normal 2rem Georgia,serif; }
+    </style>
+    <main><h1>Sunshine Cards is offline</h1>
+    <p>When your connection returns, this page will reload and sync any edits saved on this device.</p>
+    <p><a href="/remember/">Try again</a></p></main>
+    <script>addEventListener('online', () => location.reload());</script></html>`,
+    {headers:{'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store'}},
+  )));
+});
 self.addEventListener('push', event => {
   let payload = {};
   try { payload = event.data?.json() || {}; } catch {}
