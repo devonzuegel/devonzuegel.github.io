@@ -75,6 +75,7 @@ async function api(path, options = {}) {
 function setBusy(value) {
   busy = value;
   for (const el of document.querySelectorAll('#review button')) el.disabled = value;
+  updateReviewEditControls();
 }
 const reviewFlag = 'Needs fact check';
 
@@ -111,6 +112,8 @@ function drawCard(focus = false) {
   $('answer').textContent = c.answer || 'No answer yet. Add one in Notion before reviewing this card.';
   drawSources($('answer-sources'), c.sources);
   $('tags-open').hidden = demo;
+  $('review-edit-open').hidden = demo || !csrf;
+  updateReviewEditControls();
   $('card-tags').textContent = (c.tags || []).join(' · ');
   $('due-label').textContent = demo ? 'Sample card' : c.due ? 'Ready to revisit' : 'New to your practice';
   $('notion-link').hidden = !c.url;
@@ -124,12 +127,12 @@ function drawCard(focus = false) {
   show('review');
   if (focus) { $('prompt').focus({ preventScroll:true }); $('review').scrollIntoView({ block:'start' }); }
 }
-function reveal() {
+function reveal(focus = true) {
   if (busy || !queue.length) return;
   revealed = true;
   $('answer-area').hidden = false; $('reveal-area').hidden = true;
   $('rating-area').hidden = !queue[0].answer;
-  if (queue[0].answer) document.querySelector('[data-rating="good"]').focus({ preventScroll:true });
+  if (focus && queue[0].answer) document.querySelector('[data-rating="good"]').focus({ preventScroll:true });
 }
 function finish(early = false) {
   show('complete');
@@ -216,7 +219,7 @@ async function loadQueue(preserveProgress = false) {
   finally { setBusy(false); }
 }
 async function rate(rating) {
-  if (busy || !revealed || !queue.length || !queue[0].answer) return;
+  if (busy || !revealed || !queue.length || !queue[0].answer || libraryDrafts.get(queue[0].id)?.saving) return;
   setBusy(true); notice('');
   const current = queue[0];
   try {
@@ -633,7 +636,7 @@ async function resumeLibraryEdits() {
     return;
   }
   const activeEditor = document.activeElement?.closest('.library-editor');
-  if (activeEditor) {
+  if (activeEditor || $('review-editor').open) {
     scheduleLibraryRetry();
     return;
   }
@@ -680,9 +683,44 @@ function editableValue(card, field) {
   return field === 'prompt' ? card.rawPrompt : card[field];
 }
 
+let reviewEditId;
+const reviewEditFields = ['title', 'prompt', 'answer'];
+function updateReviewEditControls() {
+  const saving = Boolean(libraryDrafts.get(queue[0]?.id)?.saving);
+  for (const button of document.querySelectorAll('#review [data-rating]')) button.disabled = busy || saving;
+}
+
+$('review-edit-open').onclick = () => {
+  const card = queue[0];
+  if (!card || busy || demo || !csrf) return;
+  const draft = libraryDrafts.get(card.id) ?? newLibraryDraft(card.version);
+  if (!Object.keys(draft.changes).length && !draft.saving) draft.version = card.version;
+  draft.card = card;
+  libraryDrafts.set(card.id, draft);
+  reviewEditId = card.id;
+  for (const field of reviewEditFields) {
+    const input = $('review-edit-' + field);
+    input.value = draft.changes[field] ?? editableValue(card, field);
+    input.oninput = () => stageLibraryEdit(card, draft, field, input.value);
+  }
+  drawSources($('review-edit-sources'), card.sources);
+  $('review-editor').showModal();
+  $('review-edit-prompt').focus();
+};
+
+$('review-edit-done').onclick = () => $('review-editor').close();
+$('review-editor').addEventListener('close', () => {
+  const id = reviewEditId;
+  reviewEditId = undefined;
+  if (id) void saveLibraryDraft(id);
+  if (queue[0]?.id === id) $('review-edit-open').focus({preventScroll:true});
+});
+
 async function saveLibraryDraft(cardId, undoing = false) {
   const draft = libraryDrafts.get(cardId);
-  const card = libraryCards?.find(item => item.id === cardId);
+  const libraryCard = libraryCards?.find(item => item.id === cardId);
+  const reviewCard = queue.find(item => item.id === cardId) ?? draft?.card;
+  const card = libraryCard && (!reviewCard || libraryCard.version >= reviewCard.version) ? libraryCard : reviewCard;
   if (!draft || !card) return;
   draft.ready = true;
   if (draft.saving || libraryLoading || draft.conflict) return;
@@ -699,6 +737,7 @@ async function saveLibraryDraft(cardId, undoing = false) {
   }
   const previous = Object.fromEntries(Object.keys(changes).map(key => [key, editableValue(card, key)]));
   draft.saving = true;
+  updateReviewEditControls();
   draft.message = '';
   draft.render?.();
   try {
@@ -707,12 +746,18 @@ async function saveLibraryDraft(cardId, undoing = false) {
     });
     const flagChanged = card.tags.includes(reviewFlag) !== updated.tags.includes(reviewFlag);
     Object.assign(card, updated);
+    if (libraryCard && libraryCard !== card) Object.assign(libraryCard, updated);
+    if (draft.card && draft.card !== card) Object.assign(draft.card, updated);
     for (const item of queue) if (item.id === cardId) Object.assign(item, updated);
     if (flagChanged) {
       queue = queue.filter(item => !item.tags.includes(reviewFlag));
       drawCard();
       void loadQueue(true);
-    } else if (queue[0]?.id === cardId) drawCard();
+    } else if (queue[0]?.id === cardId) {
+      const wasRevealed = revealed;
+      drawCard();
+      if (wasRevealed) reveal(false);
+    }
     draft.version = updated.version;
     for (const key of Object.keys(changes)) {
       if (sameLibraryValue(draft.changes[key], changes[key])) delete draft.changes[key];
@@ -748,6 +793,7 @@ async function saveLibraryDraft(cardId, undoing = false) {
     if ((!error.status || error.status === 409 || error.status >= 500) && navigator.onLine) scheduleLibraryRetry();
   } finally {
     draft.saving = false;
+    updateReviewEditControls();
     draft.render?.();
     if (draft.ready) void saveLibraryDraft(cardId);
   }

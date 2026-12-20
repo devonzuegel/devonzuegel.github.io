@@ -284,3 +284,12 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 #review-pair { display:flex; gap:6px; margin-top:14px; font-size:.75rem; }
 #review-pair span { padding:3px 9px; border:1px solid var(--line); border-radius:20px; color:var(--muted); }
 #review-pair [aria-current="step"] { background:var(--line); color:var(--ink); font-weight:650; }
+
+
+.card-links { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px 14px; }
+.card-links .quiet { color:inherit; font:inherit; padding:0; }
+.review-editor-fields { display:grid; gap:12px; margin-top:16px; }
+.review-editor-fields label { display:grid; gap:4px; color:var(--muted); font-size:13px; }
+.review-editor-fields textarea { resize:vertical; font:inherit; font-size:16px; }
+.review-editor-footer { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-top:16px; }
+.review-editor-footer p { margin:0; }
