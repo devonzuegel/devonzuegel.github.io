@@ -1,5 +1,8 @@
 import { orderReviewCards, reviewPair } from './review-pairs.js?v=1';
 
+const libraryPath = '/remember/library';
+const reviewPath = '/remember/';
+if (location.pathname === libraryPath + '.html') history.replaceState(null, '', libraryPath);
 const API = 'https://cards-api.devonzuegel.com';
 const $ = id => document.getElementById(id);
 let csrf = '', pushKey = null, demo = false, queue = [], reviewed = 0, total = 0, busy = false, revealed = false;
@@ -251,6 +254,13 @@ async function start() {
     $('review-filters').hidden = false;
     showGroupSummary();
     if (!session.notionReady) { notice('Your sign-in works. The Notion connection still needs to be configured.'); return; }
+    try {
+      if (location.pathname === reviewPath && sessionStorage.getItem('returnToLibrary')) {
+        history.replaceState(null, '', libraryPath);
+      }
+      sessionStorage.removeItem('returnToLibrary');
+    } catch {}
+    if (location.pathname === libraryPath) openLibrary(true);
     void resumeLibraryEdits();
     await loadQueue();
   } catch (error) {
@@ -261,6 +271,12 @@ async function start() {
     }
   }
 }
+$('sign-in').onclick = () => {
+  try {
+    if (location.pathname === libraryPath) sessionStorage.setItem('returnToLibrary', '1');
+    else sessionStorage.removeItem('returnToLibrary');
+  } catch {}
+};
 $('try-demo').onclick = () => { demo = true; $('demo-banner').hidden = false; $('private-actions').hidden = true; $('progress-open').hidden = true; $('library-open').hidden = true; loadQueue(); };
 $('exit-demo').onclick = () => location.reload();
 $('retry-save').onclick = () => { void syncReviews(); };
@@ -343,6 +359,7 @@ function showProgress(open) {
 
 $('progress-open').onclick = () => {
   const open = $('progress-view').hidden;
+  if (location.pathname === libraryPath) history.pushState(null, '', reviewPath);
   showProgress(open);
   if (open) {
     $('progress-title').focus();
@@ -906,6 +923,7 @@ async function loadLibrary() {
     }
     if (conflict) {
       showLibraryToast('Notion changed a field you edited. Your edit is kept on this device.', () => {
+        if (location.pathname !== libraryPath) history.pushState(null, "", libraryPath);
         showLibrary(true);
         $('library-filter').value = '';
         $('library-search').value = conflict.title;
@@ -928,14 +946,22 @@ async function loadLibrary() {
   }
 }
 
-$('library-open').onclick = () => {
-  const open = $('library-view').hidden;
+function openLibrary(open) {
+  if (!open) showProgress(false);
   showLibrary(open);
   if (open) {
     $('library-title').focus();
     void loadLibrary();
   }
+}
+$('library-open').onclick = () => {
+  const open = $('library-view').hidden;
+  history.pushState(null, '', open ? libraryPath : reviewPath);
+  openLibrary(open);
 };
+addEventListener('popstate', () => {
+  if (csrf && !demo) openLibrary(location.pathname === libraryPath);
+});
 $('library-refresh').onclick = loadLibrary;
 $('library-search').oninput = drawLibrary;
 $('library-filter').onchange = drawLibrary;
