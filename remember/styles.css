@@ -214,7 +214,6 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .library-preview:hover { text-decoration:underline; }
 .library-title { font-weight:600; }
 .library-prompt { color:var(--muted); }
-.library-preview.clamped { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .library-row-actions { display:flex; flex-wrap:wrap; gap:4px 8px; font-size:12px; }
 .library-row-actions .fine { flex-basis:100%; }
 @media (hover:hover) and (pointer:fine) {
@@ -233,6 +232,7 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 }
 
 .card-sources { margin-top:12px; font-size:.75rem; line-height:1.55; color:var(--muted); overflow-wrap:anywhere; }
+.library-table .card-sources { font-size:.6875rem; }
 .card-sources a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
 .card-sources a:hover { color:var(--ink); }
 .library-flag { margin-block:4px; font-size:.75rem; }

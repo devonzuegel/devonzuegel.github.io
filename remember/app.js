@@ -676,25 +676,12 @@ function libraryRow(card) {
     preview.type = 'button';
     preview.className = `library-preview library-${key}`;
     preview.setAttribute('aria-label', `Edit ${label} for ${card.title}`);
-    const expand = document.createElement('button');
-    expand.type = 'button';
-    expand.className = 'quiet';
-    expand.setAttribute('aria-expanded', 'false');
     function showPreview() {
       preview.textContent = field.value || `Add ${label.toLowerCase()}`;
-      const longAnswer = key === 'answer' && (field.value.length > 100 || field.value.includes('\n'));
-      expand.hidden = !longAnswer;
-      preview.classList.toggle('clamped', longAnswer && expand.getAttribute('aria-expanded') === 'false');
-      expand.textContent = preview.classList.contains('clamped') ? 'Show more' : 'Show less';
     }
-    expand.onclick = () => {
-      expand.setAttribute('aria-expanded', String(expand.getAttribute('aria-expanded') === 'false'));
-      showPreview();
-    };
     field.hidden = true;
     preview.onclick = () => {
       preview.hidden = true;
-      expand.hidden = true;
       field.hidden = false;
       field.focus();
     };
@@ -703,9 +690,9 @@ function libraryRow(card) {
       preview.hidden = false;
       showPreview();
     };
-    fields.push(field, preview, expand);
+    fields.push(field, preview);
     showPreview();
-    cell.append(preview, field, expand);
+    cell.append(preview, field);
   }
 
   const cardCell = row.insertCell();
