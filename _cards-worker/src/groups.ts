@@ -7,6 +7,7 @@ const rules = [
   { key: 'auto:places', label: 'Cities & development', pattern: /\b(chautauqua|healdsburg|land play|zoning|housing density)\b/i },
   { key: 'auto:world', label: 'World facts & economics', pattern: /^(japan|brazil|argentina|mexico)\s+[—–-]|\b(gdp per capita|life expectancy|top trading partners|literacy rate)\b/i },
   { key: 'auto:language', label: 'Language & Miami accent', pattern: /\b(miami accent|miami english|pronunciation|calque)\b/i },
+  { key: 'auto:income-figures', label: 'Income figures', pattern: /^income figures\s+—\s+/i },
   { key: 'auto:finance', label: 'Finance & investing', pattern: /\b(sequoia|venture capital|levered irr|equity multiple|fund return|fundrais\w*)\b/i },
 ];
 const miscellaneous = { key: 'auto:misc', label: 'Miscellaneous & trivia' };
