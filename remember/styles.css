@@ -216,3 +216,7 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .card-sources a:hover { color:var(--ink); }
 .library-flag { margin-block:4px; font-size:.75rem; }
 .library-flag[aria-pressed="true"] { color:var(--ink); background:var(--line); border-radius:6px; padding:4px 7px; }
+
+#review-pair { display:flex; gap:6px; margin-top:14px; font-size:.75rem; }
+#review-pair span { padding:3px 9px; border:1px solid var(--line); border-radius:20px; color:var(--muted); }
+#review-pair [aria-current="step"] { background:var(--line); color:var(--ink); font-weight:650; }

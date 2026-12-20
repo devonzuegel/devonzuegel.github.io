@@ -1,8 +1,10 @@
+import { orderReviewCards, reviewPair } from './review-pairs.js?v=1';
+
 const API = 'https://cards-api.devonzuegel.com';
 const $ = id => document.getElementById(id);
-let csrf = '', pushKey = null, demo = false, queue = [], cursor = null, reviewed = 0, total = 0, busy = false, revealed = false;
+let csrf = '', pushKey = null, demo = false, queue = [], reviewed = 0, total = 0, busy = false, revealed = false;
 let registration;
-let syncPromise, prefetchedPage;
+let syncPromise;
 let progressData, progressRequest = 0, historyDays = 30;
 const pendingPrefix = 'cards-review:';
 const groupDefaultsKey = 'sunshine-cards-default-groups';
@@ -96,6 +98,14 @@ function drawCard(focus = false) {
   if (!queue.length) return finish();
   const c = queue[0]; revealed = false;
   $('prompt').textContent = c.prompt;
+  const pair = reviewPair(c.title);
+  $('review-pair').hidden = !pair;
+  if (pair) {
+    for (const label of $('review-pair').children) {
+      if (label.textContent === pair.scenario) label.setAttribute('aria-current', 'step');
+      else label.removeAttribute('aria-current');
+    }
+  }
   $('answer').textContent = c.answer || 'No answer yet. Add one in Notion before reviewing this card.';
   drawSources($('answer-sources'), c.sources);
   $('tags-open').hidden = demo;
@@ -105,15 +115,12 @@ function drawCard(focus = false) {
   if (c.url) $('notion-link').href = c.url;
   $('answer-area').hidden = true; $('rating-area').hidden = true; $('reveal-area').hidden = false;
   $('rating-hint').textContent = demo ? '1–4 to rate · Sample reviews aren’t saved.' : '1–4 to rate · Your review is saved to Notion.';
-  $('queue-label').textContent = `${queue.length}${cursor ? '+' : ''} ready to review`;
+  $('queue-label').textContent = `${queue.length} ready to review`;
   $('progress-label').textContent = `${reviewed} reviewed`;
   $('progress').max = Math.max(1,total); $('progress').value = reviewed;
   for (const button of document.querySelectorAll('[data-rating]')) button.querySelector('small').textContent = intervalLabel(c.next[button.dataset.rating]);
   show('review');
   if (focus) { $('prompt').focus({ preventScroll:true }); $('review').scrollIntoView({ block:'start' }); }
-  if (!demo && cursor && queue.length <= 8 && !prefetchedPage) {
-    prefetchedPage = fetchPage(cursor).catch(() => null);
-  }
 }
 function reveal() {
   if (busy || !queue.length) return;
@@ -157,11 +164,18 @@ function syncReviews() {
   });
   return syncPromise;
 }
-function fetchPage(after) {
+async function fetchReviewCards() {
   const params = new URLSearchParams();
-  if (after) params.set('cursor', after);
   for (const group of activeGroups) params.append('group', group);
-  return api(`/api/cards?${params}`);
+  const cards = [];
+  let after;
+  do {
+    if (after) params.set('cursor', after);
+    const page = await api(`/api/cards?${params}`);
+    cards.push(...page.cards);
+    after = page.cursor;
+  } while (after);
+  return orderReviewCards(cards);
 }
 function groupLabel(key) {
   return groupOptions?.suggested.find(group => group.key === key)?.label ??
@@ -180,23 +194,19 @@ async function loadQueue(preserveProgress = false) {
   if (busy) return;
   setBusy(true); notice('');
   try {
-    prefetchedPage = null;
-    if (demo) { queue = structuredClone(samples); cursor = null; }
+    if (demo) queue = structuredClone(samples);
     else {
       if (syncPromise && !await syncPromise) return;
-      // Overlap the first queue request with the check for interrupted saves.
-      const [serverPending, firstPage] = await Promise.all([api('/api/pending'), fetchPage()]);
-      let page = firstPage;
+      // Overlap the queue request with the check for interrupted saves.
+      const [serverPending, cards] = await Promise.all([api('/api/pending'), fetchReviewCards()]);
       const localIds = new Set(pendingReviews().map(review => review.id));
       if (localIds.size || serverPending.length) {
         for (const review of serverPending) {
           if (!localIds.has(review.id)) queueReview(review);
         }
         if (!await syncReviews()) return;
-        page = await fetchPage();
-      }
-      queue = page.cards;
-      cursor = page.cursor;
+        queue = await fetchReviewCards();
+      } else queue = cards;
     }
     if (preserveProgress !== true) reviewed = 0;
     total = reviewed + queue.length; drawCard();
@@ -207,7 +217,6 @@ async function rate(rating) {
   if (busy || !revealed || !queue.length || !queue[0].answer) return;
   setBusy(true); notice('');
   const current = queue[0];
-  let advanced = false;
   try {
     if (!demo) {
       // Persist the operation identity, never card text, before starting the write.
@@ -217,18 +226,11 @@ async function rate(rating) {
       }
       void syncReviews();
     }
-    queue.shift(); reviewed++; advanced = true;
-    if (!queue.length && cursor && !demo) {
-      const cached = prefetchedPage;
-      prefetchedPage = null;
-      const data = await cached || await fetchPage(cursor);
-      if (!csrf) return;
-      queue = data.cards; cursor = data.cursor; total += queue.length;
-    }
+    queue.shift();
+    reviewed++;
     drawCard(true);
-  } catch (error) {
-    if (advanced && error.status !== 401) finish(true);
-    notice(advanced ? 'Could not load the next cards. Check for due cards to retry.' : 'Could not queue your rating on this device. Please try again.');
+  } catch {
+    notice('Could not queue your rating on this device. Please try again.');
   } finally { setBusy(false); }
 }
 async function start() {
@@ -836,7 +838,6 @@ function libraryRow(card) {
       const current = libraryCards.find(item => item.id === updated.id);
       if (current) Object.assign(current, updated);
       for (const item of queue) if (item.id === updated.id) Object.assign(item, updated);
-      prefetchedPage = null;
       if (flagChanged) {
         queue = queue.filter(item => !item.tags.includes(reviewFlag));
         drawCard();
