@@ -1,3 +1,4 @@
+import { listInbox, decide } from './inbox.ts';
 import { auth, session, signInConfigured } from './auth.ts';
 import { Env, HttpError, b64, body, hash, json, now } from './core.ts';
 import { nextDuePage, review } from './notion.ts';
@@ -37,6 +38,11 @@ async function handle(req: Request, e: Env) {
   if (path.startsWith('/auth/')) return auth(req, e, path);
   const s = await session(req, e, req.method !== 'GET');
   if (path === '/api/session' && req.method === 'GET') return json({ csrf:s.csrf, notionReady:!!e.NOTION_TOKEN, pushKey:e.VAPID_PUBLIC_KEY || null });
+  if (path === '/api/inbox' && req.method === 'GET') return json(await listInbox(e));
+  if (path === '/api/inbox' && req.method === 'POST') {
+    await decide(e, await body(req));
+    return json({ok:true});
+  }
   if (path === '/api/pending' && req.method === 'GET') return json((await e.DB.prepare("SELECT id,card_id AS cardId,rating,expected_version AS version FROM reviews WHERE state='pending' ORDER BY created_at LIMIT 50").all()).results);
   if (path === '/api/progress' && req.method === 'GET') return json(await progress(e));
   if (path === '/api/groups' && req.method === 'GET') return json(await groupOptions(e));

@@ -66,6 +66,9 @@ async function api(path, options = {}) {
       if (!demo) show('welcome');
       $('private-actions').hidden = true;
       $('progress-open').hidden = true;
+      $('inbox-open').hidden = true;
+      $('inbox').close();
+      $('inbox-list').replaceChildren();
       $('library-open').hidden = true;
       showLibrary(false);
       $('review-filters').hidden = true;
@@ -251,6 +254,8 @@ async function start() {
     $('private-actions').hidden = false;
     $('progress-open').hidden = false;
     $('library-open').hidden = false;
+    $('inbox-open').hidden = false;
+    void loadInbox(false);
     $('review-filters').hidden = false;
     showGroupSummary();
     if (!session.notionReady) { notice('Your sign-in works. The Notion connection still needs to be configured.'); return; }
@@ -1196,3 +1201,113 @@ function libraryRow(card) {
 }
 
 start();
+
+// Topics and drafts stay outside the study queue until individually approved.
+const inbox = $('inbox'), inboxList = $('inbox-list'), inboxStatus = inbox.querySelector('[role=status]');
+let stage = 'topic', inboxItems = [], inboxLoad = 0;
+const stages = {topic:'Suggestions',draft:'Drafts',requested:'Requested'};
+const inStage = key => inboxItems.filter(i => (i.state==='publishing'?'draft':i.state)===key);
+function badge(){
+  const n = inboxItems.filter(i=>i.state!=='requested').length;
+  $('inbox-open').textContent = n ? 'Inbox · '+n : 'Inbox';
+}
+async function loadInbox(display){
+  const ticket=++inboxLoad;
+  if(display) inboxStatus.textContent='Loading…';
+  try {
+    const items=await api('/api/inbox');
+    if (!csrf || ticket!==inboxLoad) return;
+    inboxItems=items;
+    badge();
+    if(display){
+      if(!inStage(stage).length) stage=Object.keys(stages).find(k=>inStage(k).length)||'topic';
+      drawInbox();
+    }
+  } catch(error){if(display) inboxStatus.textContent=error.message;}
+}
+function drawInbox(){
+  const nav=inbox.querySelector('nav');
+  nav.replaceChildren();
+  inboxList.replaceChildren();
+  function append(parent,tag,label=''){
+    const el=document.createElement(tag); el.textContent=label; parent.append(el); return el;
+  }
+  for(const [key,label] of Object.entries(stages)){
+    const tab=append(nav,'button',label+' · '+inStage(key).length);
+    tab.className='quiet'; tab.setAttribute('aria-pressed',String(stage===key));
+    tab.onclick=()=>{stage=key;drawInbox()};
+  }
+  inboxStatus.textContent=!inStage(stage).length?'Nothing waiting here.':stage==='requested'?
+    'Queued for the next drafting pass.':stage==='topic'?'Choose what to draft. Suggestions stay until you decide.':'Only “Add to Library” creates a Notion card.';
+  for(const item of inStage(stage)){
+    const form=append(inboxList,'form');
+    form.onsubmit=e=>e.preventDefault();
+    const fields={};
+    function field(key,label,rows=0){
+      const box=append(form,'label',label);
+      const control=append(box,key==='importance'?'select':rows?'textarea':'input');
+      if(rows)control.rows=rows;
+      if(key==='importance')for(const level of ['High','Medium','Low'])append(control,'option',level);
+      control.value=item[key]; fields[key]=control;
+      control.oninput=()=>{item[key]=control.value};
+    }
+    if(item.state==='draft'){
+      field('title','Title'); field('prompt','Question',2); field('answer','Answer',4);
+      field('source','Source label');field('url','Source URL');
+    } else {
+      append(form,'h3',item.title);
+      const ul=append(form,'ul');
+      for(const line of item.outline.split('\n'))append(ul,'li',line);
+    }
+    append(form,'p',item.reason);
+    if(item.url.startsWith('https://')){
+      const link=append(form,'a',item.source+' ↗');link.href=item.url;link.target='_blank';link.rel='noreferrer';
+    }
+    if(['draft','topic'].includes(item.state)){
+      field('importance','Importance');field('tag','Tag');field('notes','Instructions, revisions or feedback (optional)',2);
+      if(item.state==='topic'){
+        const choices=append(form,'select');
+        choices.setAttribute('aria-label','Suggestion feedback');
+        for(const label of ['Feedback…','More like this','Less like this','Never suggest this topic','Already know this'])append(choices,'option',label);
+        choices.onchange=()=>{
+          if(!choices.selectedIndex)return;
+          item.notes=[item.notes,choices.value].filter(Boolean).join('\n');
+          fields.notes.value=item.notes;
+          choices.selectedIndex=0;
+        };
+      }
+    } else append(form,'p',[item.importance,item.notes].filter(Boolean).join(' · '));
+    const result=append(form,'p');result.setAttribute('role','status');
+    const footer=append(form,'footer');
+    function action(key,label,primary=false){
+      const button=append(footer,'button',label);button.type='button';button.className=primary?'button primary':'quiet';
+      button.onclick=async()=>{
+        if(key==='skip'&&!confirm('Remove this item from your Inbox?'))return;
+        const controls=form.querySelectorAll('button,input,select,textarea');
+        controls.forEach(el=>el.disabled=true);
+        result.textContent='Saving…';
+        try{
+          const body={id:item.id,revision:item.revision,action:key};
+          for(const [k,c] of Object.entries(fields))body[k]=c.value;
+          await api('/api/inbox',{method:'POST',body:JSON.stringify(body)});
+          if(key==='save'){item.revision++;result.textContent='Saved';return}
+          if(key==='request'){item.state='requested';item.revision++}
+          else inboxItems=inboxItems.filter(i=>i!==item);
+          badge();drawInbox();
+          inboxStatus.textContent=key==='request'?'Drafting requested.':key==='skip'?'Removed.':'Added to Notion. Refresh Library to see it.';
+        }catch(error){result.textContent=error.message+' Refresh Inbox to check its status.'}
+        finally{controls.forEach(el=>el.disabled=false)}
+      };
+    }
+    if(item.state==='publishing'){action('check','Check Notion');continue}
+    if(item.state==='draft')action('add','Add to Library',true);
+    if(item.state!=='requested'){
+      action('request',item.state==='topic'?'Draft cards':'Request revision',item.state==='topic');
+      action('save','Save edits');
+    }
+    action('skip',item.state==='requested'?'Cancel request':'Skip');
+  }
+}
+$('inbox-open').onclick=()=>{inbox.showModal();void loadInbox(true)};
+$('inbox-refresh').onclick=()=>loadInbox(true);
+$('inbox-close').onclick=()=>inbox.close();

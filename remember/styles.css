@@ -309,3 +309,20 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 @media (max-width:390px) {
   .session-actions .action-icon { flex-direction:column; gap:4px; }
 }
+
+#inbox { max-width:780px; padding:0 24px 24px; }
+#inbox header, #inbox nav, #inbox footer { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+#inbox header { position:sticky; top:0; background:var(--white); padding:14px 0; z-index:1; }
+#inbox strong { font-size:21px; margin-right:auto; }
+#inbox nav [aria-pressed=true] { color:var(--ink); text-decoration:underline; text-underline-offset:6px; }
+#inbox form { border-top:1px solid var(--line); padding:20px 0; }
+#inbox h3, #inbox p { margin:4px 0; }
+#inbox ul { margin:10px 0; padding-left:20px; }
+#inbox a { text-decoration:underline; font-size:13px; }
+#inbox label { display:block; margin:10px 0; font-size:13px; color:var(--muted); }
+#inbox :is(input,textarea,select) { display:block; line-height:1.45; font-family:inherit; font-size:15px; background:transparent; color:var(--ink); padding:7px; border:1px solid var(--line); border-radius:6px; width:100%; }
+#inbox select { width:auto; }
+#inbox footer { margin-top:14px; justify-content:flex-start; }
+#inbox .button { min-height:36px; padding:6px 14px; width:auto; }
+#inbox [role=status] { font-size:13px; padding:10px 0; }
+.top-actions { flex-wrap:wrap; }

@@ -13,9 +13,9 @@
   <link rel="icon" href="/remember/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/remember/icon-192.png">
   <script src="/remember/appearance.js?v=1"></script>
-  <link rel="stylesheet" href="/remember/styles.css?v=action-icons-1">
+  <link rel="stylesheet" href="/remember/styles.css?v=inbox-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=library-route-1"></script>
+  <script type="module" src="/remember/app.js?v=inbox-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -24,6 +24,7 @@
       <a href="/remember/" class="brand"><span class="brand-icon" aria-hidden="true">▱</span> Sunshine Cards</a>
       <nav class="top-actions" aria-label="Remember">
         <button id="library-open" class="quiet" aria-controls="library-view" aria-expanded="false" hidden>Library</button>
+        <button id="inbox-open" class="quiet" hidden>Inbox</button>
         <button id="progress-open" class="quiet" aria-expanded="false" aria-controls="progress-view" hidden>Progress</button>
         <button id="settings-open" class="quiet">Settings <span aria-hidden="true">↗</span></button>
       </nav>
@@ -219,5 +220,9 @@
     <button type="button" class="quiet" id="library-toast-action">Undo</button>
   </div>
   <noscript><p>Please enable JavaScript to review your cards.</p></noscript>
+  <dialog id="inbox" aria-labelledby="inbox-title">
+    <header><strong id="inbox-title">Inbox</strong><button class="quiet" id="inbox-refresh">Refresh</button><button class="quiet" id="inbox-close">Close</button></header>
+    <nav aria-label="Inbox stages"></nav><p role="status"></p><div id="inbox-list"></div>
+  </dialog>
 </body>
 </html>
