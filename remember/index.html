@@ -13,7 +13,7 @@
   <link rel="icon" href="/remember/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/remember/icon-192.png">
   <script src="/remember/appearance.js?v=1"></script>
-  <link rel="stylesheet" href="/remember/styles.css?v=card-priority-1">
+  <link rel="stylesheet" href="/remember/styles.css?v=action-icons-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
   <script type="module" src="/remember/app.js?v=card-priority-1"></script>
 </head>
@@ -85,10 +85,14 @@
           <button data-rating="good"><span>Good</span><small></small></button>
           <button data-rating="easy"><span>Easy</span><small></small></button>
         </div><p class="hint" id="rating-hint">1–4 to rate · Your review is saved to Notion.</p></div>
-        <div class="session-actions"><button id="tags-open" class="quiet" hidden>Edit tags</button><button id="refresh" class="quiet">Refresh queue</button><button id="end" class="quiet">Finish for now</button></div>
+        <div class="session-actions">
+          <button id="tags-open" class="quiet action-icon" hidden><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h9l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.25"/></svg>Edit tags</button>
+          <button id="refresh" class="quiet action-icon"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9a8.5 8.5 0 1 0 0 6M20 3v6h-6"/></svg>Refresh queue</button>
+          <button id="end" class="quiet action-icon"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>Finish for now</button>
+        </div>
       </section>
       <section id="complete" class="panel complete" hidden><div class="complete-mark" aria-hidden="true">✳</div><p class="eyebrow">A LITTLE MORE, REMEMBERED</p><h2 id="complete-title">You’re all caught up.</h2><p id="complete-copy"></p><button id="check-again" class="button primary">Check for due cards</button></section>
-      <div id="private-actions" hidden><button id="sign-out" class="quiet">Sign out</button></div>
+      <div id="private-actions" hidden><button id="sign-out" class="quiet action-icon"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m0-9h11m-5-5 5 5-5 5"/></svg>Sign out</button></div>
       <div id="demo-banner" hidden>Sample session · These cards aren’t saved to Notion. <button id="exit-demo" class="quiet">Exit sample</button></div>
       </div>
       <section id="library-view" aria-labelledby="library-title" hidden>

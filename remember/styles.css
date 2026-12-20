@@ -304,3 +304,8 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   #card-tags:not(:empty) { order:1; width:100%; text-align:left; }
   #card-priority { margin-left:auto; }
 }
+.action-icon { display:inline-flex; align-items:center; gap:6px; min-height:44px; }
+.action-icon svg { flex:none; }
+@media (max-width:390px) {
+  .session-actions .action-icon { flex-direction:column; gap:4px; }
+}
