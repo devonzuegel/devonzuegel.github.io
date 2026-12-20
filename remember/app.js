@@ -1266,15 +1266,23 @@ function drawInbox(){
     if(['draft','topic'].includes(item.state)){
       field('importance','Importance');field('tag','Tag');field('notes','Instructions, revisions or feedback (optional)',2);
       if(item.state==='topic'){
-        const choices=append(form,'select');
-        choices.setAttribute('aria-label','Suggestion feedback');
-        for(const label of ['Feedback…','More like this','Less like this','Never suggest this topic','Already know this'])append(choices,'option',label);
-        choices.onchange=()=>{
-          if(!choices.selectedIndex)return;
-          item.notes=[item.notes,choices.value].filter(Boolean).join('\n');
-          fields.notes.value=item.notes;
-          choices.selectedIndex=0;
+        const choices=["One-off — unlikely to need this again","Already know this","Less like this","More like this","Never suggest this topic"];
+        const group=append(form,'fieldset');
+        append(group,'legend','Feedback');
+        const lines=item.notes.split('\n');
+        fields.notes.value=lines.filter(line=>!choices.includes(line)).join('\n');
+        const checks=choices.map(choice=>{
+          const label=append(group,'label');
+          const box=append(label,'input');
+          box.type='checkbox'; box.value=choice; box.checked=lines.includes(choice);
+          label.append(choice);
+          return box;
+        });
+        const syncNotes=()=>{
+          item.notes=[fields.notes.value,...checks.filter(c=>c.checked).map(c=>c.value)].filter(Boolean).join('\n');
         };
+        fields.notes.oninput=syncNotes;
+        group.oninput=syncNotes;
       }
     } else append(form,'p',[item.importance,item.notes].filter(Boolean).join(' · '));
     const result=append(form,'p');result.setAttribute('role','status');
@@ -1282,19 +1290,20 @@ function drawInbox(){
     function action(key,label,primary=false){
       const button=append(footer,'button',label);button.type='button';button.className=primary?'button primary':'quiet';
       button.onclick=async()=>{
-        if(key==='skip'&&!confirm('Remove this item from your Inbox?'))return;
+        const feedback=key==='skip' && fields.notes && item.notes.trim();
+        if(key==='skip'&&!confirm(feedback?'Skip this item and save your feedback?':'Remove this item from your Inbox?'))return;
         const controls=form.querySelectorAll('button,input,select,textarea');
         controls.forEach(el=>el.disabled=true);
         result.textContent='Saving…';
         try{
           const body={id:item.id,revision:item.revision,action:key};
-          for(const [k,c] of Object.entries(fields))body[k]=c.value;
+          for(const [k,c] of Object.entries(fields))body[k]=k==='notes'?item.notes:c.value;
           await api('/api/inbox',{method:'POST',body:JSON.stringify(body)});
           if(key==='save'){item.revision++;result.textContent='Saved';return}
           if(key==='request'){item.state='requested';item.revision++}
           else inboxItems=inboxItems.filter(i=>i!==item);
           badge();drawInbox();
-          inboxStatus.textContent=key==='request'?'Drafting requested.':key==='skip'?'Removed.':'Added to Notion. Refresh Library to see it.';
+          inboxStatus.textContent=key==='request'?'Drafting requested.':key==='skip'?(feedback?'Skipped and feedback saved.':'Removed.'):'Added to Notion. Refresh Library to see it.';
         }catch(error){result.textContent=error.message+' Refresh Inbox to check its status.'}
         finally{controls.forEach(el=>el.disabled=false)}
       };
@@ -1306,6 +1315,12 @@ function drawInbox(){
       action('save','Save edits');
     }
     action('skip',item.state==='requested'?'Cancel request':'Skip');
+    if(fields.notes){
+      const skip=footer.lastElementChild;
+      const updateLabel=()=>{skip.textContent=item.notes.trim()?'Skip & save feedback':'Skip'};
+      form.addEventListener('input',updateLabel);
+      updateLabel();
+    }
   }
 }
 $('inbox-open').onclick=()=>{inbox.showModal();void loadInbox(true)};
