@@ -34,6 +34,27 @@ progress::-moz-progress-bar { background:#758d6c; }
 .card-top { display:flex; justify-content:space-between; gap:12px; }
 #card-tags { color:#75836e; font-size:11px; text-align:right; }
 #prompt { font-size:29px; line-height:1.4; margin:34px 0; outline:none; white-space:pre-wrap; overflow-wrap:anywhere; }
+#capitalization-context {
+  margin:0 0 24px;
+  color:var(--ink);
+  font-size:12px;
+  line-height:1.45;
+}
+#capitalization-context h3 { margin:0 0 6px; font-size:inherit; font-weight:650; }
+#capitalization-context ul { margin:0; padding-inline-start:16px; }
+#capitalization-context li + li { margin-top:4px; }
+.prompt-layout:has(#capitalization-context:not([hidden])) #prompt { margin-bottom:14px; }
+@media (min-width:720px) {
+  .prompt-layout:has(#capitalization-context:not([hidden])) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,33%);
+    align-items:start;
+    gap:20px;
+    margin:30px 0;
+  }
+  .prompt-layout:has(#capitalization-context:not([hidden])) #prompt { margin:0; }
+  #capitalization-context { margin:0; border-inline-start:1px solid var(--line); padding-inline-start:14px; }
+}
 .answer-rule { border-top:1px solid var(--line); padding-top:20px; margin-top:0; }
 #answer { padding:15px 0 28px; color:#415344; font-size:17px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .card-bottom { display:flex; justify-content:space-between; gap:12px; font-size:11px; color:#839080; margin-top:auto; padding-top:16px; }

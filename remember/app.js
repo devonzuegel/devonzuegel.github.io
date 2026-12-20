@@ -99,6 +99,8 @@ function drawCard(focus = false) {
   const c = queue[0]; revealed = false;
   $('prompt').textContent = c.prompt;
   const pair = reviewPair(c.title);
+  const hasCapitalizationContext = pair?.key === 'Esmeralda numbers — Total capitalization';
+  $('capitalization-context').hidden = !hasCapitalizationContext;
   $('review-pair').hidden = !pair;
   if (pair) {
     for (const label of $('review-pair').children) {
