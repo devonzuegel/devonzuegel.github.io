@@ -341,3 +341,5 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 #inbox p { color:var(--muted); font-size:14px; }
 #inbox [role=status]:empty { display:none; }
 #inbox textarea { resize:vertical; }
+#inbox-open { display:inline-flex; align-items:center; gap:6px; }
+#inbox-count { display:inline-grid; place-items:center; min-width:20px; height:20px; padding:0 5px; border-radius:99px; background:var(--green); color:white; font-size:12px; line-height:1; font-weight:600; font-variant-numeric:tabular-nums; }

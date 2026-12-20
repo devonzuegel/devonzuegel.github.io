@@ -1225,7 +1225,9 @@ const stages = {topic:'Suggestions',draft:'Drafts',requested:'Requested'};
 const inStage = key => inboxItems.filter(i => (i.state==='publishing'?'draft':i.state)===key);
 function badge(){
   const n = inboxItems.filter(i=>i.state!=='requested').length;
-  $('inbox-open').textContent = n ? 'Inbox · '+n : 'Inbox';
+  const count=$('inbox-count');
+  count.hidden=!n;
+  count.textContent=n || '';
 }
 async function loadInbox(display){
   const ticket=++inboxLoad;
