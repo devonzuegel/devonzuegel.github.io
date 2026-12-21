@@ -32,7 +32,21 @@
     launch.hidden = false;
     document.getElementById('message').textContent =
       'If Finder stays closed, click below. If your browser blocks Alfred, open this page in Chrome.';
-    if (window.top === window.self && !document.prerendering) location.assign(launch.href);
+    // Alfred has no completion callback. Give macOS time to handle the URL.
+    let closeTimer;
+    function scheduleClose() {
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(() => {
+        window.close();
+        document.getElementById('message').textContent =
+          'You can close this tab. If Finder didn’t open, try again below.';
+      }, 1800);
+    }
+    launch.addEventListener('click', scheduleClose);
+    if (window.top === window.self && !document.prerendering) {
+      location.assign(launch.href);
+      scheduleClose();
+    }
   }
 </script>
 </body>
