@@ -73,3 +73,39 @@ test('immediate drafts, safe revisions, cancellation and queued research',async(
  assert.equal(queued.drafting,false)
  assert.equal(queued.answer,'42')
 })
+
+test('Notion drafts require approval, detect stale edits and serialize retries',async t=>{
+ const db=new DatabaseSync(':memory:')
+ for(const f of ['0003_inbox','0004_drafts'])db.exec(readFileSync('migrations/'+f+'.sql','utf8'))
+ const e:any={NOTION_TOKEN:'test',DRAFT_SOURCE:'drafts',NOTION_DATA_SOURCE:'live',DB:{prepare(sql:string){
+   const stmt=db.prepare(sql)
+   return {all:()=>({results:stmt.all()}),bind:(...args:any[])=>({first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})})}
+ }}}
+ const id=crypto.randomUUID()
+ const page:any={id,parent:{data_source_id:'drafts'},properties:{Question:{title:[{plain_text:'Question'}]},Answer:{rich_text:[{plain_text:'Answer'}]},Priority:{select:null},Tags:{multi_select:[]},'Source URL':{url:null},Status:{select:{name:'Pending'}},'Approved card':{relation:[]}}}
+ let created=0
+ t.mock.method(globalThis,'fetch',async(url:string,options:any)=>{
+   if(url.endsWith('/query'))return Response.json({results:page.properties.Status.select.name==='Pending'?[page]:[]})
+   if(url.endsWith('/pages')){
+     assert.equal(JSON.parse(options.body).parent.data_source_id,'live')
+     created++
+     return Response.json({id:'approved'})
+   }
+   if(options.method==='PATCH')Object.assign(page.properties,JSON.parse(options.body).properties)
+   return Response.json(page)
+ })
+ const [draft]=await listInbox(e)
+ const revision=await decide(e,{id,revision:draft.revision,action:'save',answer:'Updated'})
+ assert.equal((await listInbox(e))[0].answer,'Updated')
+ await assert.rejects(decide(e,{id,revision:draft.revision,action:'add'}))
+ await decide(e,{id,revision,action:'skip'})
+ assert.equal(created,0)
+ assert.equal(page.properties.Status.select.name,'Rejected')
+ page.properties.Status.select.name='Pending'
+ const approval={id,revision,action:'add'}
+ await decide(e,approval)
+ await decide(e,approval)
+ assert.equal(created,1)
+ assert.equal(page.properties['Approved card'].relation[0].id,'approved')
+ assert.equal((await listInbox(e)).length,0)
+})

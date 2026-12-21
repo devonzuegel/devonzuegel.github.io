@@ -1347,22 +1347,24 @@ async function loadInbox(display){
 }
 // Poll only outstanding work. Keep local input values and focus during edits.
 let pollingInbox=false;
-async function checkDrafts(){
-  if(pollingInbox || inbox.hidden || document.hidden || !csrf || !inStage('requested').length)return;
+async function checkDrafts(includeExternal=false){
+  if(pollingInbox || inbox.hidden || document.hidden || !csrf || (!includeExternal && !inStage('requested').length))return;
   const ticket=inboxLoad;
   pollingInbox=true;
   try {
     const rows=await api('/api/inbox');
     if(ticket!==inboxLoad || inbox.hidden || !csrf || inboxList.querySelector('button:disabled'))return;
+    if(stage==='draft' && (inboxList.contains(document.activeElement)||saveActive?.dirty?.()))return;
+    const before=inStage('draft').map(i=>i.id+':'+i.revision).join(',');
     const prior=new Map(inboxItems.map(item=>[item.id,item]));
     const added=rows.filter(i=>i.state==='draft' && !prior.has(i.id)).length;
     inboxItems=rows.map(i=>{
       const prev=prior.get(i.id);
-      if(prev && stage==='draft' && selectedDraft===i.id && prev.state==='draft' && i.state==='draft')return prev;
+
       return prev && prev.revision===i.revision && prev.state===i.state && i.state!=='requested'?prev:i;
     });
     badge();
-    if(stage==='requested' || !inboxList.childElementCount){
+    if(stage==='requested' || !inboxList.childElementCount || (stage==='draft' && before!==inStage('draft').map(i=>i.id+':'+i.revision).join(','))){
       if(!inStage(stage).length && inStage('draft').length)stage='draft';
       drawInbox();
     }else{
@@ -1379,6 +1381,8 @@ async function checkDrafts(){
   finally{pollingInbox=false}
 }
 setInterval(checkDrafts,5000);
+setInterval(()=>checkDrafts(true),30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkDrafts(true)});
 function append(parent,tag,label=''){
   const el=document.createElement(tag); el.textContent=label; parent.append(el); return el;
 }
@@ -1538,6 +1542,7 @@ function draftEditor(form,item,content,decisions,fields,meta,result,footer){
     })();
     try{return await saving}finally{saving=null}
   }
+  flush.dirty=()=>Boolean(pending||saving);
   saveActive=flush;
   form.addEventListener('input',e=>{if(e.target!==search)changed()});
   form.addEventListener('change',e=>{if(e.target.type==='radio')changed()});

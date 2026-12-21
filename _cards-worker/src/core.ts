@@ -2,7 +2,7 @@ export interface Env {
   AI?: Ai; DB: D1Database; AUTH_LIMIT: RateLimit;
   DASHBOARD_ORIGIN: string; PUBLIC_ORIGIN: string; OWNER_GITHUB_ID: string;
   GITHUB_CLIENT_ID: string; GITHUB_CLIENT_SECRET: string; RATE_HASH_SECRET: string;
-  NOTION_TOKEN: string; NOTION_DATA_SOURCE: string;
+  DRAFT_SOURCE?: string; NOTION_TOKEN: string; NOTION_DATA_SOURCE: string;
   VAPID_PUBLIC_KEY: string; VAPID_PRIVATE_KEY: string; VAPID_SUBJECT: string;
 }
 export class HttpError extends Error {

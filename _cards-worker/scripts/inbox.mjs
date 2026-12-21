@@ -14,7 +14,7 @@ const literal=s=>"CAST(X'"+Buffer.from(s).toString('hex')+"' AS TEXT)"
 const available="state='requested' AND COALESCE(json_extract(data,'$.workingUntil'),0)<="+Date.now()
 if(mode==='claim'){
  const {id,revision}=JSON.parse(readFileSync(0,'utf8'))
- if(!/^[a-f0-9]{64}$/.test(id)||!Number.isInteger(revision))throw Error('Invalid request')
+ if(!/^(?:[a-f0-9]{64}|[a-f0-9-]{36})$/.test(id)||!Number.isInteger(revision))throw Error('Invalid request')
  console.log(query("UPDATE inbox SET data=json_set(data,'$.workingUntil',"+(Date.now()+900000)+"),revision=revision+1 WHERE id='"+id+"' AND revision="+revision+" AND "+available+" RETURNING revision"))
 }else if(mode==='status'){
  const rows=query("SELECT id,state,revision,data FROM inbox WHERE state='scan' OR "+available+" ORDER BY created DESC")
@@ -25,7 +25,7 @@ if(mode==='claim'){
  const manual=mode==='suggest'
  const {items,parent,revision,coverage}=JSON.parse(readFileSync(0,'utf8'))
  if(!Array.isArray(items)||items.length>(parent?5:3))throw Error('Invalid batch')
- if(parent && (!items.length||!/^[a-f0-9]{64}$/.test(parent)||!Number.isInteger(revision)))throw Error('Invalid request')
+ if(parent && (!items.length||!/^(?:[a-f0-9]{64}|[a-f0-9-]{36})$/.test(parent)||!Number.isInteger(revision)))throw Error('Invalid request')
  if(manual && parent)throw Error('Suggestions only')
  if(!manual && !parent && !coverage)throw Error('Include coverage')
  const gate=manual?'1':parent?"EXISTS(SELECT 1 FROM inbox WHERE id='"+parent+"' AND state='requested' AND revision="+revision+")":

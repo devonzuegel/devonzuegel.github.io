@@ -1,3 +1,4 @@
+import {deliver,pending,editDraft} from './drafts.ts';
 import { Env, HttpError } from './core.ts';
 import { notion, richPieces } from './notion.ts';
 import { isImportance } from './schedule.ts';
@@ -6,10 +7,11 @@ const conflict = () => new HttpError(409,'This item changed. Refresh Inbox befor
 export async function listInbox(e:Env) {
   const rows = await e.DB.prepare(`SELECT id,state,revision,data FROM inbox
     WHERE state IN ('topic','requested','draft','publishing') ORDER BY created,id`).all<any>();
-  return rows.results.map(({data,...row})=>{
+  const drafts=e.DRAFT_SOURCE?await pending(e):[];
+  return [...drafts,...rows.results.filter(r=>!e.DRAFT_SOURCE||r.state!=='draft').map(({data,...row})=>{
     const {prepared,workingUntil,...visible}=JSON.parse(data);
     return {...visible,...row,drafting:row.state==='requested' && workingUntil>Date.now()};
-  });
+  })];
 }
 
 function draftTags(data:any):string[] {
@@ -23,21 +25,31 @@ function draftTags(data:any):string[] {
 
 export function properties(data:any) {
   const {title,prompt,answer,tag,importance,source,url}=data;
-  if (![title,prompt,answer,source].every(v=>typeof v==='string' && v.trim() && v.length<=2000)
-      || !isImportance(importance) || typeof tag!=='string' || !tag.trim() || tag.length>100 || tag.includes(',')
-      || typeof url!=='string' || !URL.canParse(url) || new URL(url).protocol!=='https:') {
-    throw new HttpError(400,'Include a title, question, answer, at least one tag and a linked HTTPS source.');
+  if (![title,prompt,answer].every(v=>typeof v==='string' && v.trim() && v.length<=2000)
+      || !isImportance(importance) || typeof tag!=='string'  || tag.length>100 || tag.includes(',')
+      || typeof url!=='string' || (url && (!URL.canParse(url) || new URL(url).protocol!=='https:'))) {
+    throw new HttpError(400,'Include a title, question and answer. Use HTTPS for source links.');
   }
   const piece=(content:string)=>({type:'text',text:{content}});
   return {Card:{title:[piece(title)]}, Prompt:{rich_text:richPieces(prompt)},
-    Answer:{rich_text:[...richPieces(answer),piece('\n\nSource: '),{type:'text',text:{content:source,link:{url}}}]},
-    Tags:{multi_select:draftTags(data).map(name=>({name}))}, Importance:{select:{name:importance}}};
+    Answer:{rich_text:[...richPieces(answer),...(url?[piece('\n\nSource: '),{type:'text',text:{content:source||url,link:{url}}}]:[])]},
+    Tags:{multi_select:tag?draftTags(data).map(name=>({name})):[]}, Importance:{select:{name:importance}}};
 }
 
 export async function decide(e:Env,input:any,ctx?:ExecutionContext) {
   const {id,revision,action}=input;
+  if(e.DRAFT_SOURCE && typeof id==='string' && /^[a-f0-9-]{36}$/.test(id) && action!=='cancel' && !(action==='skip' && await e.DB.prepare("SELECT id FROM inbox WHERE id=? AND state='requested'").bind(id).first())){
+    return editDraft(e,input,async data=>{
+      const inserted=await e.DB.prepare("INSERT INTO inbox(id,state,data,revision) VALUES(?,'requested',?,?) ON CONFLICT(id) DO UPDATE SET state='requested',data=excluded.data,revision=excluded.revision WHERE state!='requested'")
+        .bind(id,JSON.stringify({...data,workingUntil:Date.now()+90000}),revision+1).run();
+      if(!inserted.meta.changes)throw conflict();
+      const work=draftNow(e,id,revision+1,data,true);
+      if(ctx)ctx.waitUntil(work);else await work;
+    });
+  }
   const row=await e.DB.prepare('SELECT * FROM inbox WHERE id=? AND revision=?').bind(id,revision).first<any>();
   if (!row || !['topic','draft','requested','publishing'].includes(row.state)) throw conflict();
+  if(e.DRAFT_SOURCE && row.state==='draft')throw conflict();
   const data=JSON.parse(row.data);
   const change=async(state:string,page:string|null=null)=>{
     const result=await e.DB.prepare('UPDATE inbox SET state=?,data=?,revision=revision+1,page=? WHERE id=? AND revision=?')
@@ -53,7 +65,7 @@ export async function decide(e:Env,input:any,ctx?:ExecutionContext) {
     await change('added',match.results[0].id);
     return;
   }
-  if(action==='skip'){
+  if(action==='skip'||(action==='cancel'&&row.state==='requested')){
     if(typeof input.notes==='string') data.notes=input.notes.slice(0,2000);
     await change('skipped');return;
   }
@@ -135,6 +147,7 @@ async function draftNow(e:Env,id:string,revision:number,data:any,editing:boolean
     });
     batch.push(e.DB.prepare("UPDATE inbox SET state='drafted',revision=revision+1 WHERE "+guard).bind(id,revision));
     await e.DB.batch(batch);
+    if(e.DRAFT_SOURCE)await deliver(e);
   }catch{
     // Leave an intact request for source research. A cancelled request stays cancelled.
     await e.DB.prepare("UPDATE inbox SET data=json_remove(data,'$.workingUntil') WHERE id=? AND revision=? AND state='requested'").bind(id,revision).run();

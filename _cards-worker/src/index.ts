@@ -1,3 +1,4 @@
+import { deliver } from './drafts.ts';
 import { listInbox, decide } from './inbox.ts';
 import { auth, session, signInConfigured } from './auth.ts';
 import { Env, HttpError, b64, body, hash, json, now } from './core.ts';
@@ -40,8 +41,8 @@ async function handle(req: Request, e: Env, ctx?: ExecutionContext) {
   if (path === '/api/session' && req.method === 'GET') return json({ csrf:s.csrf, notionReady:!!e.NOTION_TOKEN, pushKey:e.VAPID_PUBLIC_KEY || null });
   if (path === '/api/inbox' && req.method === 'GET') return json(await listInbox(e));
   if (path === '/api/inbox' && req.method === 'POST') {
-    await decide(e, await body(req),ctx);
-    return json({ok:true});
+    const revision=await decide(e, await body(req),ctx);
+    return json({ok:true,revision});
   }
   if (path === '/api/pending' && req.method === 'GET') return json((await e.DB.prepare("SELECT id,card_id AS cardId,rating,expected_version AS version FROM reviews WHERE state='pending' ORDER BY created_at LIMIT 50").all()).results);
   if (path === '/api/progress' && req.method === 'GET') return json(await progress(e));
@@ -119,5 +120,5 @@ export default {
     }
     return response;
   },
-  async scheduled(_event: ScheduledEvent, e: Env, ctx: ExecutionContext) { ctx.waitUntil(reminders(e)); },
+  async scheduled(_event: ScheduledEvent, e: Env, ctx: ExecutionContext) { ctx.waitUntil(reminders(e));if(e.DRAFT_SOURCE)ctx.waitUntil(deliver(e)); },
 };
