@@ -73,6 +73,13 @@ export function plannedCalendarEvents(profile) {
   return result;
 }
 
+const trackerAttribution = "⚙️ Added by Concert Tracker";
+
+function attributedDescription(description) {
+  if (description?.includes(trackerAttribution)) return description;
+  return [description, trackerAttribution].filter(Boolean).join("\n\n");
+}
+
 export async function reconcileFunCalendar(profile) {
   const config = configuration(profile.username);
   if (!config) return null;
@@ -114,8 +121,14 @@ export async function reconcileFunCalendar(profile) {
         if ((event.end.date || event.end.dateTime.slice(0, 10)) < today && !existing.has(id)) continue;
         const digest = createHash("sha256").update(JSON.stringify(event)).digest("hex");
         const previous = existing.get(id);
-        if (previous?.extendedProperties?.private?.concertPlanDigest === digest) continue;
-        const body = { ...event, extendedProperties: {
+        if (previous?.extendedProperties?.private?.concertPlanDigest === digest) {
+          const description = attributedDescription(previous.description);
+          if (description !== previous.description) {
+            await request("/" + id, "PATCH", { description });
+          }
+          continue;
+        }
+        const body = { ...event, description: attributedDescription(event.description), extendedProperties: {
           private: { concertPlanOwner: owner, concertPlanDigest: digest },
         } };
         if (previous) await request("/" + id, "PATCH", body);
