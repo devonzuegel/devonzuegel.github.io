@@ -121,6 +121,6 @@ The API can reconcile one signed-in notebook's starred shows into a dedicated Go
 
 - `CONCERTS_FUN_PROFILE`: the notebook's username.
 - `CONCERTS_FUN_CALENDAR_ID`: the calendar ID for Fun.
-- `CONCERTS_GOOGLE_CLIENT_ID`, `CONCERTS_GOOGLE_CLIENT_SECRET`, and `CONCERTS_GOOGLE_REFRESH_TOKEN`: an offline Google OAuth grant for an account with edit access to Fun, with the Calendar Events scope.
+- `CONCERTS_GOOGLE_SERVICE_ACCOUNT`: the Google Cloud service-account JSON key. Enable the Calendar API in its project and share only Fun with the service account using Make changes to events.
 
 Keep all credentials server-side. Before enabling production, check existing manually added copies and reconcile any overlap. The sync only updates or removes its own tagged copies. Existing upcoming stars are backfilled on notebook sync. The notebook retries failed calendar writes on subsequent profile polls. Calendar entries are marked free because a star represents a proposed outing.

@@ -1,23 +1,38 @@
-import { createHash } from "node:crypto";
+import { createHash, sign } from "node:crypto";
 import { addDays, localToISO } from "../shared/core.js";
 import { attendanceTiming, clockLabel } from "../shared/event-timing.js";
 import * as store from "./storage.mjs";
 
 function configuration(profile) {
-  const { CONCERTS_FUN_PROFILE, CONCERTS_FUN_CALENDAR_ID, CONCERTS_GOOGLE_CLIENT_ID,
-    CONCERTS_GOOGLE_CLIENT_SECRET, CONCERTS_GOOGLE_REFRESH_TOKEN } = process.env;
+  const { CONCERTS_FUN_PROFILE, CONCERTS_FUN_CALENDAR_ID,
+    CONCERTS_GOOGLE_SERVICE_ACCOUNT } = process.env;
   if (profile !== CONCERTS_FUN_PROFILE || !CONCERTS_FUN_CALENDAR_ID ||
-      !CONCERTS_GOOGLE_CLIENT_ID || !CONCERTS_GOOGLE_CLIENT_SECRET ||
-      !CONCERTS_GOOGLE_REFRESH_TOKEN) return null;
+      !CONCERTS_GOOGLE_SERVICE_ACCOUNT) return null;
   return {
     calendarId: CONCERTS_FUN_CALENDAR_ID,
-    tokenBody: new URLSearchParams({
-      grant_type: "refresh_token",
-      client_id: CONCERTS_GOOGLE_CLIENT_ID,
-      client_secret: CONCERTS_GOOGLE_CLIENT_SECRET,
-      refresh_token: CONCERTS_GOOGLE_REFRESH_TOKEN,
-    }),
+    serviceAccount: CONCERTS_GOOGLE_SERVICE_ACCOUNT,
   };
+}
+
+function tokenRequest(serviceAccount) {
+  const { client_email, private_key } = JSON.parse(serviceAccount);
+  const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const payload = [
+    encode({ alg: "RS256", typ: "JWT" }),
+    encode({
+      iss: client_email,
+      aud: "https://oauth2.googleapis.com/token",
+      scope: "https://www.googleapis.com/auth/calendar.events",
+      iat: issuedAt,
+      exp: issuedAt + 3600,
+    }),
+  ].join(".");
+  const signature = sign("RSA-SHA256", Buffer.from(payload), private_key).toString("base64url");
+  return new URLSearchParams({
+    grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    assertion: payload + "." + signature,
+  });
 }
 
 export function plannedCalendarEvents(profile) {
@@ -65,7 +80,7 @@ export async function reconcileFunCalendar(profile) {
     const today = new Date().toISOString().slice(0, 10);
     const owner = "concerts-plan-" + profile.username;
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST", body: config.tokenBody, signal: AbortSignal.timeout(5000),
+      method: "POST", body: tokenRequest(config.serviceAccount), signal: AbortSignal.timeout(5000),
     });
     if (!tokenResponse.ok) throw new Error("Google authorization failed");
     const { access_token: token } = await tokenResponse.json();
