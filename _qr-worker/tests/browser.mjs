@@ -149,8 +149,8 @@ try {
   await page.reload();
   await expect(page.getByText("Loading your codes…")).toBeVisible();
   holdList = false;
-  await expect(page.getByText("Your first code starts here.")).toBeVisible();
-  await page.locator("#new-code").click();
+  await expect(page.getByText("Create your first tracking link.")).toBeVisible();
+  await page.getByRole("link", { name: "+ New QR code", exact: true }).click();
   await page.getByLabel("Destination URL").fill("example.org/library");
   await expect(
     page.getByRole("textbox", { name: "Name", exact: true }),
