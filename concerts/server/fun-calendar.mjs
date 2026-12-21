@@ -35,11 +35,11 @@ function tokenRequest(serviceAccount) {
   });
 }
 
-export function plannedCalendarEvents(profile) {
+export function plannedCalendarEvents(profile, { includeUnstarred = false } = {}) {
   const result = new Map();
   const fields = profile.fields || {};
   for (const [key, field] of Object.entries(fields)) {
-    if (!key.startsWith("event/") || !key.endsWith("/planned") || field.value !== true) continue;
+    if (!key.startsWith("event/") || !key.endsWith("/planned") || (field.value !== true && !includeUnstarred)) continue;
     const event = fields[key.slice(0, -7) + "snapshot"]?.value;
     if (!event?.title || !event.date) continue;
 
@@ -80,6 +80,35 @@ function attributedDescription(description) {
   return [description, trackerAttribution].filter(Boolean).join("\n\n");
 }
 
+const eventDigest = event => createHash("sha256").update(JSON.stringify(event)).digest("hex");
+
+function editableState(event) {
+  const date = value => value?.date || (value?.dateTime && new Date(value.dateTime).toISOString()) || "";
+  return {
+    summary: event.summary || "",
+    description: (event.description || "").replace(trackerAttribution, "").trim(),
+    location: event.location || "",
+    start: date(event.start),
+    end: event.endTimeUnspecified ? "" : date(event.end),
+    transparency: event.transparency || "opaque",
+    colorId: event.colorId || "",
+    visibility: event.visibility || "default",
+    recurrence: event.recurrence || [],
+    reminders: event.reminders?.useDefault === false ? event.reminders.overrides || [] : null,
+    attendees: (event.attendees || []).map(attendee => attendee.email).sort(),
+    attachments: (event.attachments || []).map(attachment => attachment.fileUrl).sort(),
+    conference: event.conferenceData?.conferenceId || "",
+  };
+}
+
+function calendarEdits(event, original) {
+  const metadata = event.extendedProperties?.private || {};
+  if (metadata.concertPlanEdited === "true") return true;
+  const baseline = metadata.concertPlanBaseline ||
+    (original && eventDigest(editableState(original)));
+  return !baseline || baseline !== eventDigest(editableState(event));
+}
+
 export async function reconcileFunCalendar(profile) {
   const config = configuration(profile.username);
   if (!config) return null;
@@ -94,10 +123,10 @@ export async function reconcileFunCalendar(profile) {
     if (!token) throw new Error("Google authorization failed");
 
     const base = "https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(config.calendarId) + "/events";
-    async function request(suffix, method = "GET", body, acceptable = []) {
+    async function request(suffix, method = "GET", body, acceptable = [], etag) {
       const response = await fetch(base + suffix, {
         method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(5000),
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(etag && { "If-Match": etag }) },
       });
       if (acceptable.includes(response.status) || response.status === 204) return null;
       if (!response.ok) throw new Error("Google Calendar request failed");
@@ -117,32 +146,54 @@ export async function reconcileFunCalendar(profile) {
         pageToken = page.nextPageToken;
       } while (pageToken);
 
+      const originals = new Map([...plannedCalendarEvents(current, { includeUnstarred: true }).values()]
+        .map(event => [eventDigest(event), event]));
       for (const [id, event] of desired) {
         if ((event.end.date || event.end.dateTime.slice(0, 10)) < today && !existing.has(id)) continue;
-        const digest = createHash("sha256").update(JSON.stringify(event)).digest("hex");
+        const digest = eventDigest(event);
+        const baseline = eventDigest(editableState(event));
         const previous = existing.get(id);
-        if (previous?.extendedProperties?.private?.concertPlanDigest === digest) {
-          const description = attributedDescription(previous.description);
-          if (description !== previous.description) {
-            await request("/" + id, "PATCH", { description });
-          }
-          continue;
-        }
-        const body = { ...event, description: attributedDescription(event.description), extendedProperties: {
-          private: { concertPlanOwner: owner, concertPlanDigest: digest },
-        } };
-        if (previous) await request("/" + id, "PATCH", body);
-        else if (!(await request("", "POST", { id, ...body }, [409]))) {
-          const collision = await request("/" + id);
-          if (collision?.extendedProperties?.private?.concertPlanOwner !== owner)
-            throw new Error("Calendar event ID conflict");
-          await request("/" + id, "PATCH", body);
+        const metadata = previous?.extendedProperties?.private || {};
+        const edited = previous && calendarEdits(previous, originals.get(metadata.concertPlanDigest));
+        const description = attributedDescription(edited ? previous.description : event.description);
+        const privateProperties = {
+          ...metadata,
+          concertPlanOwner: owner,
+          concertPlanDigest: digest,
+          concertPlanBaseline: baseline,
+          concertPlanEdited: edited ? "true" : "false",
+        };
+        const extendedProperties = { private: privateProperties };
+        const body = { ...event, description, extendedProperties };
+
+        if (previous) {
+          if (metadata.concertPlanDigest === digest && metadata.concertPlanBaseline === baseline &&
+              metadata.concertPlanEdited === privateProperties.concertPlanEdited &&
+              previous.description === description) continue;
+          const patch = edited || metadata.concertPlanDigest === digest
+            ? { description, extendedProperties }
+            : body;
+          await request("/" + id, "PATCH", patch, [], previous.etag);
+        } else {
+          // A concurrent reconciliation may already have inserted the event.
+          await request("", "POST", { id, ...body }, [409]);
         }
       }
       if ((await store.get("profile:" + profile.username)).revision !== current.revision) continue;
 
-      for (const id of existing.keys()) {
-        if (!desired.has(id)) await request("/" + id, "DELETE", undefined, [404, 410]);
+      for (const [id, item] of existing) {
+        if (desired.has(id)) continue;
+        const metadata = item.extendedProperties?.private || {};
+        if (calendarEdits(item, originals.get(metadata.concertPlanDigest))) {
+          await request("/" + id, "PATCH", {
+            extendedProperties: { private: {
+              ...metadata, concertPlanOwner: null, concertPlanDigest: null,
+              concertPlanBaseline: null, concertPlanEdited: null,
+            } },
+          }, [404, 410], item.etag);
+        } else {
+          await request("/" + id, "DELETE", undefined, [404, 410], item.etag);
+        }
       }
       if ((await store.get("profile:" + profile.username)).revision === current.revision) return "synced";
     }
