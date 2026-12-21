@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Open in Finder</title>
+<style>
+  :root { color-scheme: light dark; font: 17px/1.5 system-ui, sans-serif; }
+  body { margin: 0; min-height: 100svh; display: grid; place-items: center; }
+  main { width: min(28rem, 85vw); text-align: center; }
+  h1 { font-size: 1.5rem; letter-spacing: -.035em; }
+  p { color: light-dark(#505563, #bbbfc8); }
+  a { display: inline-block; background: #065eca; padding: .6rem 1.2rem; border-radius: .65rem; font-weight: 600; color: white; text-decoration: none; }
+  a:hover { background: #004b9e; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Open in Finder</h1>
+  <p id="message">Open a Finder link on the Mac where you installed the Alfred workflow.</p>
+  <a id="launch" hidden>Open with Alfred</a>
+</main>
+<script>
+  const id = location.hash.slice(1);
+  if (/^[0-9a-f]{32}$/.test(id)) {
+    const launch = document.getElementById('launch');
+    launch.href = 'alfred://runtrigger/com.devonzuegel.finderlinks/show/?argument=' + id;
+    launch.hidden = false;
+    document.getElementById('message').textContent =
+      'If Finder stays closed, click below. If your browser blocks Alfred, open this page in Chrome.';
+    if (window.top === window.self && !document.prerendering) location.assign(launch.href);
+  }
+</script>
+</body>
+</html>
