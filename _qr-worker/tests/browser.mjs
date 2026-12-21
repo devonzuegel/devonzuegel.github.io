@@ -283,7 +283,7 @@ try {
   await page.getByLabel("Destination URL").fill("https://example.org/changed");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(
-    page.getByText("Changes saved. The printed QR code stays the same."),
+    page.getByText("Changes saved. Your tracking link stays the same."),
   ).toBeVisible();
   assert.equal(
     (await f.DB.prepare("SELECT id FROM codes").first()).id,
@@ -325,7 +325,7 @@ try {
   await expect(
     page.getByRole("heading", { name: "Library flyer (copy)", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "All codes", exact: false }).click();
+  await page.getByRole("link", { name: "All links", exact: false }).click();
   await page.getByRole("searchbox").fill("not found");
   await expect(page.getByText("No matching codes")).toBeVisible();
   await page.getByRole("searchbox").fill("");
