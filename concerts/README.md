@@ -114,3 +114,13 @@ Miami / South Florida now imports the 19hz regional calendar for DJ nights, club
 ### Partiful
 
 The daily refresh imports public music-related events from Partiful Explore SF. Coverage is limited to events featured there. **Add event** accepts a public Partiful event URL, previews its date/location, and saves an event snapshot to the existing guest/account store. Saved imports can be selected in shared lists. Private, password-protected and online events are excluded; guest and host data is never imported. URL fetching uses a fixed HTTPS host/path allowlist, rejects redirects, and is rate limited.
+
+### Proposed plan to Google Calendar
+
+The API can reconcile one signed-in notebook's starred shows into a dedicated Google Calendar. Set these production environment variables together:
+
+- `CONCERTS_FUN_PROFILE`: the notebook's username.
+- `CONCERTS_FUN_CALENDAR_ID`: the calendar ID for Fun.
+- `CONCERTS_GOOGLE_CLIENT_ID`, `CONCERTS_GOOGLE_CLIENT_SECRET`, and `CONCERTS_GOOGLE_REFRESH_TOKEN`: an offline Google OAuth grant for an account with edit access to Fun, with the Calendar Events scope.
+
+Keep all credentials server-side. Before enabling production, check existing manually added copies and reconcile any overlap. The sync only updates or removes its own tagged copies. Existing upcoming stars are backfilled on notebook sync. The notebook retries failed calendar writes on subsequent profile polls. Calendar entries are marked free because a star represents a proposed outing.

@@ -221,7 +221,11 @@ export class ClientStore extends EventTarget {
       this.data.fields = d.fields;
       this.data.conflicts = d.conflicts || [];
       this.data.spotify = d.spotify;
-      this.status = this.data.pending.length ? "Saving…" : "Synced";
+      this.status = this.data.pending.length
+        ? "Saving…"
+        : d.funCalendar === "pending"
+          ? "Fun calendar update pending"
+          : "Synced";
       this.lastError = "";
       this.failures = 0;
       this.retryAfter = 0;

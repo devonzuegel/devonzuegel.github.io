@@ -1,3 +1,4 @@
+import { reconcileFunCalendar } from "../server/fun-calendar.mjs";
 import { concertWeather } from "../server/weather.mjs";
 import {importPartiful} from "../server/partiful.mjs";
 import {
@@ -261,9 +262,12 @@ export default async function handler(req, res) {
     if (action === "add-to-list") return send(await addToList(p.username, body.id, body.event));
     if (action === "revoke-list")
       return send(await revokeList(p.username, body.id));
-    if (action === "profile") return send(publicProfile(p));
-    if (action === "sync")
-      return send(await syncProfile(name, code, body.operations || []));
+    if (action === "profile" || action === "sync") {
+      const profile = action === "sync"
+        ? await syncProfile(name, code, body.operations || [])
+        : publicProfile(p);
+      return send({ ...profile, funCalendar: await reconcileFunCalendar(profile) });
+    }
     if (action === "spotify-start")
       return send({ url: await startSpotify(name) });
     if (action === "spotify-refresh") {
