@@ -1523,14 +1523,14 @@ function draftEditor(form,item,content,decisions,fields,meta,result,footer){
     if(!pending)return true;
     saving=(async()=>{
       while(pending){
-        if(!item.tag){result.textContent='Choose a tag to save this draft.';return false}
+
         pending=false;
         result.textContent='Saving…';
         const body={id:item.id,revision:item.revision,action:'save'};
         for(const k of keys)body[k]=item[k];
         try{
-          await api('/api/inbox',{method:'POST',body:JSON.stringify(body)});
-          item.revision++;
+          const saved=await api('/api/inbox',{method:'POST',body:JSON.stringify(body)});
+          item.revision=saved.revision??(item.revision+1);
           result.textContent='Draft saved';
         }catch(e){pending=true;result.textContent='Draft not saved. '+e.message;return false}
       }
@@ -1677,7 +1677,7 @@ function drawInbox(){
         controls.forEach(el=>el.disabled=true);
         result.textContent='Saving…';
         try{
-          const body={id:item.id,revision:item.revision,action:key};
+          const body={id:item.id,revision:item.revision,action:key==='skip'&&item.state==='requested'?'cancel':key};
           for(const [k,c] of Object.entries(fields))body[k]=k==='notes'?item.notes:c.value;
           if(item.state==='draft'){body.tag=item.tag;body.extraTags=item.extraTags||[]}
           await api('/api/inbox',{method:'POST',body:JSON.stringify(body)});
