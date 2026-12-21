@@ -26,7 +26,7 @@ self.addEventListener('push', event => {
   let payload = {};
   try { payload = event.data?.json() || {}; } catch {}
   event.waitUntil(self.registration.showNotification(payload.title || 'Time for a little practice', {
-    body:payload.body || 'Your cards are ready to review.', icon:'/remember/icon-192.png', badge:'/remember/icon-192.png',
+    body:payload.body || 'Your cards are ready to review.', icon:'/remember/icon-192.png?v=2', badge:'/remember/icon-192.png?v=2',
     tag:'cards-reminder', data:{ url:'/remember/' },
   }));
 });
