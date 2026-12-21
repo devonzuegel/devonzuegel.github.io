@@ -23,6 +23,7 @@ export interface Env {
 }
 export interface Code {
   id: string;
+  slug?: string | null;
   name: string;
   destination: string;
   placement: string;
@@ -174,11 +175,19 @@ export function codeFields(body: Record<string, unknown>, e: Env) {
     active: body.active === false ? 0 : 1,
   };
 }
+export function customSlug(value: unknown): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string" || value.length > 64 ||
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value))
+    throw new HttpError(400, "Use up to 64 lowercase letters, numbers, and single hyphens for the custom URL.");
+  return value;
+}
 export const publicCode = (c: Code, e: Env) => ({
   ...c,
   alerts: !!c.alerts,
   active: !!c.active,
   tracking_url: `${e.PUBLIC_ORIGIN}/r/${c.id}`,
+  custom_url: c.slug ? `${e.PUBLIC_ORIGIN}/r/${c.slug}` : null,
 });
 export function eligible(req: Request) {
   if (req.method !== "GET") return false;

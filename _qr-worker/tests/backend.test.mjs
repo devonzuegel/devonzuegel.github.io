@@ -646,3 +646,32 @@ test("visit pagination, invalid input and missing email configuration have expli
     429,
   );
 });
+
+test("custom URLs share visits with the original URL and cannot be reassigned", async () => {
+  const code = await f.code({ alerts: false });
+  const update = (id, slug) => f.request(`/api/codes/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ ...code, slug }),
+  });
+  const slug = "parks-rec-compilation";
+  const result = await update(code.id, slug);
+  assert.equal(result.status, 200);
+  const updated = await result.json();
+  assert.equal(updated.custom_url, `${f.env.PUBLIC_ORIGIN}/r/${slug}`);
+  assert.equal(updated.tracking_url, code.tracking_url);
+  for (const path of [slug, code.id]) {
+    const response = await f.request(`/r/${path}`, {
+      owner: false,
+      headers: { "User-Agent": "Mozilla/5.0" },
+    });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), code.destination);
+  }
+  assert.equal((await (await f.request(`/api/codes/${code.id}`)).json()).opens, 2);
+  assert.equal((await update(code.id, "different-url")).status, 409);
+  const other = await f.code();
+  assert.equal((await update(other.id, slug)).status, 409);
+  assert.equal((await update(other.id, "Bad/Path")).status, 400);
+  const created = await f.code({ slug: "new-custom-link" });
+  assert.equal(created.custom_url, `${f.env.PUBLIC_ORIGIN}/r/new-custom-link`);
+});

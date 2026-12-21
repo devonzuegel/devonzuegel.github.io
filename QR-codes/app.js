@@ -143,7 +143,7 @@ async function refreshSettings() {
 const empty = () =>
   '<section class="panel empty"><h2>Create your first tracking link.</h2><a class="button primary" href="#/new-link">+ New tracking link</a></section>';
 function card(c) {
-  return `<article class="code-card" data-id="${esc(c.id)}"><div><div class="card-heading"><a class="code-name" href="#/codes/${c.id}">${esc(c.name)}</a><span class="badge ${c.active ? "" : "disabled"}">${c.active ? "Active" : "Disabled"}</span></div>${c.placement ? `<p class="placement">${esc(c.placement)}</p>` : ""}<p class="destination">${esc(c.destination)}</p><p class="muted">${c.alerts ? "Alerts on" : "Alerts off"} · Last open: ${date(c.last_open)}</p></div><div class="count"><strong>${c.opens.toLocaleString()}</strong><span>Link opens</span></div><div class="card-actions"><a href="#/codes/${c.id}">Details</a><button data-copy="${esc(c.tracking_url)}" class="text-button">Copy link</button><button data-duplicate="${c.id}" class="text-button">Duplicate</button></div></article>`;
+  return `<article class="code-card" data-id="${esc(c.id)}"><div><div class="card-heading"><a class="code-name" href="#/codes/${c.id}">${esc(c.name)}</a><span class="badge ${c.active ? "" : "disabled"}">${c.active ? "Active" : "Disabled"}</span></div>${c.placement ? `<p class="placement">${esc(c.placement)}</p>` : ""}<p class="destination">${esc(c.destination)}</p><p class="muted">${c.alerts ? "Alerts on" : "Alerts off"} · Last open: ${date(c.last_open)}</p></div><div class="count"><strong>${c.opens.toLocaleString()}</strong><span>Link opens</span></div><div class="card-actions"><a href="#/codes/${c.id}">Details</a><button data-copy="${esc(c.custom_url || c.tracking_url)}" class="text-button">Copy link</button><button data-duplicate="${c.id}" class="text-button">Duplicate</button></div></article>`;
 }
 async function loadCodes(append = false) {
   const v = version;
@@ -168,7 +168,7 @@ async function loadCodes(append = false) {
 function fields(
   c = { destination: "", name: "", placement: "", alerts: true },
 ) {
-  return `<label>Destination URL<input name="destination" inputmode="url" autocomplete="url" placeholder="example.com/a-good-idea" value="${esc(c.destination)}" required maxlength="2048"><span class="hint">An omitted scheme becomes HTTPS.</span></label><label>Name<input name="name" value="${esc(c.name)}" placeholder="A name to remember it by" required maxlength="120"></label><label>Placement or note <span class="muted">(optional)</span><input name="placement" value="${esc(c.placement)}" placeholder="Library flyer, business card…" maxlength="300"></label><label class="check"><input name="alerts" type="checkbox" ${c.alerts ? "checked" : ""}> Email me when this link is opened</label>`;
+  return `<label>Destination URL<input name="destination" inputmode="url" autocomplete="url" placeholder="example.com/a-good-idea" value="${esc(c.destination)}" required maxlength="2048"><span class="hint">An omitted scheme becomes HTTPS.</span></label><label>Name<input name="name" value="${esc(c.name)}" placeholder="A name to remember it by" required maxlength="120"></label><label>Custom URL ending <span class="muted">(optional)</span><input name="slug" value="${esc(c.slug)}" placeholder="parks-rec-compilation" maxlength="64" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" spellcheck="false" autocapitalize="none" ${c.slug ? "readonly" : ""}><span class="hint">Lowercase letters, numbers, and single hyphens. Once set, this address is permanent.</span></label><label>Placement or note <span class="muted">(optional)</span><input name="placement" value="${esc(c.placement)}" placeholder="Library flyer, business card…" maxlength="300"></label><label class="check"><input name="alerts" type="checkbox" ${c.alerts ? "checked" : ""}> Email me when this link is opened</label>`;
 }
 function wireForm(c = null, withQr = false) {
   const form = $("#code-form");
@@ -194,6 +194,7 @@ function wireForm(c = null, withQr = false) {
       destination: form.elements.destination.value,
       name: form.elements.name.value,
       placement: form.elements.placement.value,
+      slug: form.elements.slug.value.trim(),
       alerts: form.elements.alerts.checked,
       active: c?.active ?? true,
     };
@@ -210,6 +211,11 @@ function wireForm(c = null, withQr = false) {
         currentCode = code;
         $("#detail-title").textContent = code.name;
         $(".qr-image")?.setAttribute("aria-label", `QR code for ${code.name}`);
+        form.elements.slug.value = code.slug || "";
+        form.elements.slug.readOnly = !!code.slug;
+        $("#share-url").textContent = code.custom_url || code.tracking_url;
+        $("#copy-share-url").dataset.copy = code.custom_url || code.tracking_url;
+        $("#original-url").hidden = !code.custom_url;
         message("Changes saved. Your tracking link stays the same.");
         form.elements.destination.value = code.destination;
         $("#destination-preview").href = code.destination;
@@ -307,7 +313,7 @@ async function details(id, v, showQr = false) {
   const c = await api(`/api/codes/${id}`);
   if (v !== version) return;
   currentCode = c;
-  view.innerHTML = `<a class="back-link" href="#/">← All links</a><div class="section-heading"><h2 id="detail-title">${esc(c.name)}</h2><span class="badge">${c.active ? "Active" : "Disabled"}</span></div><section class="panel history"><div class="section-heading"><h3>${c.opens.toLocaleString()} Link opens</h3><button id="refresh-visits">Refresh</button></div><p class="muted">Opens and notes kept for 90 days · America/New_York · “Sent to email service” means accepted by the provider, not confirmed inbox delivery.</p><ul id="visits"><li>Loading recent opens…</li></ul><button id="more-visits" hidden>Load older opens</button></section><div class="detail-grid"><section class="panel"><h3>Edit this code</h3><p class="muted">Change the destination any time. Its printed image and permanent link stay the same.</p><form id="code-form">${fields(c)}<p id="form-error" role="alert" class="error-text"></p><button type="submit" class="primary">Save changes</button></form><div class="danger-row"><button id="toggle-code" class="text-button">${c.active ? "Disable code" : "Reactivate code"}</button><button data-duplicate="${c.id}" class="text-button">Duplicate</button></div></section><section class="panel qr-panel"><p class="eyebrow">Permanent tracking link</p><p class="tracking-url">${esc(c.tracking_url)}</p><div class="actions"><button data-copy="${esc(c.tracking_url)}">Copy link</button></div><p id="destination-display" class="destination">${esc(c.destination)}</p><a id="destination-preview" href="${esc(c.destination)}" target="_blank" rel="noopener noreferrer">Preview destination ↗</a><p class="hint">Previewing the destination does not count as an open.</p><details id="optional-qr"><summary>QR code &amp; downloads</summary><div id="qr-content"></div></details>${apiBase.startsWith("http:") ? '<p class="notice warning">Local test code. Do not print for production.</p>' : ""}</section></div>`;
+  view.innerHTML = `<a class="back-link" href="#/">← All links</a><div class="section-heading"><h2 id="detail-title">${esc(c.name)}</h2><span class="badge">${c.active ? "Active" : "Disabled"}</span></div><section class="panel history"><div class="section-heading"><h3>${c.opens.toLocaleString()} Link opens</h3><button id="refresh-visits">Refresh</button></div><p class="muted">Opens and notes kept for 90 days · America/New_York · “Sent to email service” means accepted by the provider, not confirmed inbox delivery.</p><ul id="visits"><li>Loading recent opens…</li></ul><button id="more-visits" hidden>Load older opens</button></section><div class="detail-grid"><section class="panel"><h3>Edit this code</h3><p class="muted">Change the destination any time. Its printed image and permanent link stay the same.</p><form id="code-form">${fields(c)}<p id="form-error" role="alert" class="error-text"></p><button type="submit" class="primary">Save changes</button></form><div class="danger-row"><button id="toggle-code" class="text-button">${c.active ? "Disable code" : "Reactivate code"}</button><button data-duplicate="${c.id}" class="text-button">Duplicate</button></div></section><section class="panel qr-panel"><p class="eyebrow">Permanent tracking link</p><p id="share-url" class="tracking-url">${esc(c.custom_url || c.tracking_url)}</p><div class="actions"><button id="copy-share-url" data-copy="${esc(c.custom_url || c.tracking_url)}">Copy link</button></div><p id="original-url" class="hint" ${c.custom_url ? "" : "hidden"}>Original link: ${esc(c.tracking_url)}</p><p id="destination-display" class="destination">${esc(c.destination)}</p><a id="destination-preview" href="${esc(c.destination)}" target="_blank" rel="noopener noreferrer">Preview destination ↗</a><p class="hint">Previewing the destination does not count as an open.</p><details id="optional-qr"><summary>QR code &amp; downloads</summary><div id="qr-content"></div></details>${apiBase.startsWith("http:") ? '<p class="notice warning">Local test code. Do not print for production.</p>' : ""}</section></div>`;
   wireForm(c);
   const qr = $("#optional-qr");
   function renderQr() {
@@ -448,6 +454,7 @@ view.addEventListener("click", (event) => {
         headers: { "Idempotency-Key": duplicateKeys.get(id) },
         body: JSON.stringify({
           ...c,
+          slug: null,
           name: c.name.slice(0, 110) + " (copy)",
           active: true,
         }),

@@ -7,6 +7,7 @@ import {
   sourceKey,
   destination,
   codeFields,
+  customSlug,
   publicCode,
   eligible,
   json,
@@ -23,7 +24,7 @@ import {
 import { session, auth } from "./auth.ts";
 import { recordVisit, queueTest, dispatch, background } from "./outbox.ts";
 const columns =
-  "id,name,destination,placement,alerts,active,created_at,updated_at,opens,last_open";
+  "id,name,destination,placement,alerts,active,created_at,updated_at,opens,last_open,slug";
 async function getCode(e: Env, id: string) {
   return e.DB.prepare(`SELECT ${columns} FROM codes WHERE id=?`)
     .bind(id)
@@ -108,7 +109,7 @@ async function admin(
       after = cursor(u.searchParams.get("cursor"));
     // Keyset pagination. Search scans at most 1,000 owner-created codes (enforced at creation).
     const r = await e.DB.prepare(
-      `SELECT ${columns} FROM codes WHERE (?='' OR instr(lower(name||' '||placement||' '||destination),lower(?))>0) AND (? IS NULL OR (created_at,id)<(?,?)) ORDER BY created_at DESC,id DESC LIMIT 31`,
+      `SELECT ${columns} FROM codes WHERE (?='' OR instr(lower(name||' '||placement||' '||destination||' '||coalesce(slug,'')),lower(?))>0) AND (? IS NULL OR (created_at,id)<(?,?)) ORDER BY created_at DESC,id DESC LIMIT 31`,
     )
       .bind(q, q, after?.time ?? null, after?.time ?? null, after?.id ?? null)
       .all<Code>();
@@ -128,10 +129,13 @@ async function admin(
       throw new HttpError(400, "A valid Idempotency-Key is required.");
     const id = random(16),
       t = now();
+    const slug = customSlug(data.slug);
     await e.DB.prepare(
-      `INSERT INTO codes(id,name,destination,placement,alerts,active,created_at,updated_at,request_key) SELECT ?,?,?,?,?,1,?,?,? WHERE (SELECT COUNT(*) FROM codes)<1000 ON CONFLICT(request_key) DO NOTHING`,
+      `INSERT INTO codes(id,name,destination,placement,alerts,active,created_at,updated_at,request_key,slug)
+        SELECT ?,?,?,?,?,1,?,?,?,? WHERE (SELECT COUNT(*) FROM codes)<1000 AND NOT EXISTS (SELECT 1 FROM codes WHERE request_key=?)
+        ON CONFLICT(request_key) DO NOTHING`,
     )
-      .bind(id, f.name, f.destination, f.placement, f.alerts, t, t, key)
+      .bind(id, f.name, f.destination, f.placement, f.alerts, t, t, key, slug, key)
       .run();
     const c = await e.DB.prepare(
       `SELECT ${columns} FROM codes WHERE request_key=?`,
@@ -173,10 +177,12 @@ async function admin(
     }
     if (!m[2] && req.method === "GET") return json(publicCode(c, e));
     if (!m[2] && req.method === "PATCH") {
-      const f = codeFields(await body(req), e);
+      const data = await body(req);
+      const f = codeFields(data, e);
+      const slug = data.slug === undefined ? c.slug ?? null : customSlug(data.slug);
       await e.DB.batch([
         e.DB.prepare(
-          "UPDATE codes SET name=?,destination=?,placement=?,alerts=?,active=?,updated_at=? WHERE id=?",
+          "UPDATE codes SET name=?,destination=?,placement=?,alerts=?,active=?,updated_at=?,slug=? WHERE id=?",
         ).bind(
           f.name,
           f.destination,
@@ -184,6 +190,7 @@ async function admin(
           f.alerts,
           f.active,
           now(),
+          slug,
           c.id,
         ),
         e.DB.prepare(
@@ -208,11 +215,13 @@ async function route(req: Request, e: Env, ctx: ExecutionContext) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204 });
   if (path.startsWith("/auth/")) return auth(req, e, path);
   if (path.startsWith("/api/")) return admin(req, e, ctx, path);
-  const match = path.match(/^\/r\/([\w-]{22})$/);
+  const match = path.match(/^\/r\/([\w-]{1,64})$/);
   if (!match) return page("This link could not be found.", 404);
   if (!["GET", "HEAD"].includes(req.method))
     throw new HttpError(405, "Use GET or HEAD.");
-  const c = await getCode(e, match[1]);
+  const c = await e.DB.prepare(`SELECT ${columns} FROM codes WHERE id=? OR slug=?`)
+    .bind(match[1], match[1])
+    .first<Code>();
   if (!c) return page("This link could not be found.", 404);
   if (!c.active)
     return page(
@@ -244,11 +253,14 @@ export default {
     try {
       r = await route(req, e, ctx);
     } catch (err) {
-      const known = err instanceof HttpError;
+      const error = err instanceof Error && /tracking_slug_conflict|UNIQUE constraint failed: codes\.slug/.test(err.message)
+        ? new HttpError(409, "This custom URL is already in use or has already been set.")
+        : err;
+      const known = error instanceof HttpError;
       if (!known) operationalError("request_failed");
-      const status = known ? err.status : 503,
+      const status = known ? error.status : 503,
         message = known
-          ? err.message
+          ? error.message
           : "Temporarily unavailable. Please try again shortly.";
       r = new URL(req.url).pathname.startsWith("/api/")
         ? json({ error: message }, status)
