@@ -13,7 +13,7 @@
     <title>QR codes · Devon Zuegel</title>
     <script src="/theme.js"></script>
     <link rel="stylesheet" href="/QR-codes/styles.css?v=20260926-color" />
-    <script type="module" src="/QR-codes/app.js?v=20260926-color"></script>
+    <script type="module" src="/QR-codes/app.js?v=20261220-links"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -32,9 +32,10 @@
       </aside>
       <main id="main" tabindex="-1">
         <header class="page-header">
-          <a class="button primary" id="new-code" href="#/new" hidden
-            >+ New QR code</a
-          >
+          <div id="new-code" hidden>
+            <a class="button primary" href="#/new-link">+ New tracking link</a>
+            <a class="button" href="#/new">+ New QR code</a>
+          </div>
         </header>
         <div id="notice" role="status" aria-live="polite"></div>
         <p id="reauth" hidden>
@@ -51,8 +52,8 @@
         </div>
         <footer>
           <p>
-            QR link opens count requests to a link, including shared links and
-            reloads. They are not a count of camera scans or unique people.
+            Link opens count requests, including shared links and reloads.
+            Repeat opens by the same person can count more than once.
             Preview and bot filtering is best-effort.
           </p>
           <p>

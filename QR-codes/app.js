@@ -141,9 +141,9 @@ async function refreshSettings() {
   box.hidden = !messages.length;
 }
 const empty = () =>
-  '<section class="panel empty"><h2>Your first code starts here.</h2><p>A website, a name, and you’re ready to print.</p><a class="button primary" href="#/new">+ New QR code</a></section>';
+  '<section class="panel empty"><h2>Create your first tracking link.</h2><a class="button primary" href="#/new-link">+ New tracking link</a></section>';
 function card(c) {
-  return `<article class="code-card" data-id="${esc(c.id)}"><div><div class="card-heading"><a class="code-name" href="#/codes/${c.id}">${esc(c.name)}</a><span class="badge ${c.active ? "" : "disabled"}">${c.active ? "Active" : "Disabled"}</span></div>${c.placement ? `<p class="placement">${esc(c.placement)}</p>` : ""}<p class="destination">${esc(c.destination)}</p><p class="muted">${c.alerts ? "Alerts on" : "Alerts off"} · Last open: ${date(c.last_open)}</p></div><div class="count"><strong>${c.opens.toLocaleString()}</strong><span>QR link opens</span></div><div class="card-actions"><a href="#/codes/${c.id}">Edit &amp; download</a><button data-copy="${esc(c.tracking_url)}" class="text-button">Copy link</button><button data-duplicate="${c.id}" class="text-button">Duplicate</button></div></article>`;
+  return `<article class="code-card" data-id="${esc(c.id)}"><div><div class="card-heading"><a class="code-name" href="#/codes/${c.id}">${esc(c.name)}</a><span class="badge ${c.active ? "" : "disabled"}">${c.active ? "Active" : "Disabled"}</span></div>${c.placement ? `<p class="placement">${esc(c.placement)}</p>` : ""}<p class="destination">${esc(c.destination)}</p><p class="muted">${c.alerts ? "Alerts on" : "Alerts off"} · Last open: ${date(c.last_open)}</p></div><div class="count"><strong>${c.opens.toLocaleString()}</strong><span>Link opens</span></div><div class="card-actions"><a href="#/codes/${c.id}">Details</a><button data-copy="${esc(c.tracking_url)}" class="text-button">Copy link</button><button data-duplicate="${c.id}" class="text-button">Duplicate</button></div></article>`;
 }
 async function loadCodes(append = false) {
   const v = version;
@@ -170,7 +170,7 @@ function fields(
 ) {
   return `<label>Destination URL<input name="destination" inputmode="url" autocomplete="url" placeholder="example.com/a-good-idea" value="${esc(c.destination)}" required maxlength="2048"><span class="hint">An omitted scheme becomes HTTPS.</span></label><label>Name<input name="name" value="${esc(c.name)}" placeholder="A name to remember it by" required maxlength="120"></label><label>Placement or note <span class="muted">(optional)</span><input name="placement" value="${esc(c.placement)}" placeholder="Library flyer, business card…" maxlength="300"></label><label class="check"><input name="alerts" type="checkbox" ${c.alerts ? "checked" : ""}> Email me when this link is opened</label>`;
 }
-function wireForm(c = null) {
+function wireForm(c = null, withQr = false) {
   const form = $("#code-form");
   let edited = !!c?.name;
   form.elements.name.addEventListener("input", () => {
@@ -206,28 +206,24 @@ function wireForm(c = null) {
         headers: c ? {} : { "Idempotency-Key": creatingKey },
         body: JSON.stringify(data),
       });
-      message(
-        c
-          ? "Changes saved. The printed QR code stays the same."
-          : "Code created. Your image is ready to download.",
-      );
       if (c) {
         currentCode = code;
         $("#detail-title").textContent = code.name;
-        $(".qr-image").setAttribute("aria-label", `QR code for ${code.name}`);
+        $(".qr-image")?.setAttribute("aria-label", `QR code for ${code.name}`);
+        message("Changes saved. Your tracking link stays the same.");
         form.elements.destination.value = code.destination;
         $("#destination-preview").href = code.destination;
         $("#destination-display").textContent = code.destination;
       } else {
         creatingKey = null;
-        flash = "Code created. Your image is ready to download.";
-        location.hash = `/codes/${code.id}`;
+        flash = withQr ? "QR code ready to download." : "Tracking link ready to copy.";
+        location.hash = `/codes/${code.id}${withQr ? "/qr" : ""}`;
       }
     } catch (err) {
       $("#form-error").textContent = err.message;
     } finally {
       button.disabled = false;
-      button.textContent = c ? "Save changes" : "Create QR code";
+      button.textContent = c ? "Save changes" : withQr ? "Create QR code" : "Create tracking link";
     }
   });
 }
@@ -250,7 +246,7 @@ async function visits(append = false) {
   else
     $("#visits").innerHTML =
       rows ||
-      '<li class="muted">No link opens yet. A real phone scan that opens the link will appear here.</li>';
+      '<li class="muted">No link opens yet. New opens will appear here.</li>';
   $("#more-visits").hidden = !nextVisits;
 }
 function wireVisitNotes(codeId) {
@@ -307,13 +303,23 @@ function wireColor(code) {
     if (!hex.hasAttribute("aria-invalid")) hex.value = normalizeColor(hex.value);
   });
 }
-async function details(id, v) {
+async function details(id, v, showQr = false) {
   const c = await api(`/api/codes/${id}`);
   if (v !== version) return;
   currentCode = c;
-  view.innerHTML = `<a class="back-link" href="#/">← All codes</a><div class="section-heading"><h2 id="detail-title">${esc(c.name)}</h2><span class="badge">${c.active ? "Active" : "Disabled"}</span></div><section class="panel history"><div class="section-heading"><h3>${c.opens.toLocaleString()} QR link opens</h3><button id="refresh-visits">Refresh</button></div><p class="muted">Opens and notes kept for 90 days · America/New_York · “Sent to email service” means accepted by the provider, not confirmed inbox delivery.</p><ul id="visits"><li>Loading recent opens…</li></ul><button id="more-visits" hidden>Load older opens</button></section><div class="detail-grid"><section class="panel"><h3>Edit this code</h3><p class="muted">Change the destination any time. Its printed image and permanent link stay the same.</p><form id="code-form">${fields(c)}<p id="form-error" role="alert" class="error-text"></p><button type="submit" class="primary">Save changes</button></form><div class="danger-row"><button id="toggle-code" class="text-button">${c.active ? "Disable code" : "Reactivate code"}</button><button data-duplicate="${c.id}" class="text-button">Duplicate</button></div></section><section class="panel qr-panel"><div class="qr-image" role="img" aria-label="QR code for ${esc(c.name)}">${svg(c.tracking_url, downloadColors.get(c.id))}</div><div class="qr-color-controls"><label>Color picker<input id="qr-color" type="color" value="${downloadColors.get(c.id) || "#000000"}" aria-describedby="qr-color-hint"></label><label>Hex color<input id="qr-hex" type="text" value="${downloadColors.get(c.id) || "#000000"}" placeholder="#054080" maxlength="7" spellcheck="false" autocomplete="off" aria-describedby="qr-color-error qr-color-hint"></label></div><p id="qr-color-error" class="error-text" role="alert"></p><p id="qr-color-hint" class="hint">Dark colors scan best on white. Test your downloaded code before printing.</p><p class="eyebrow">Permanent tracking link</p><p class="tracking-url">${esc(c.tracking_url)}</p><div class="actions"><button data-download="svg">Download SVG</button><button data-download="png">Download PNG</button><button data-copy="${esc(c.tracking_url)}">Copy link</button></div><p id="destination-display" class="destination">${esc(c.destination)}</p><a id="destination-preview" href="${esc(c.destination)}" target="_blank" rel="noopener noreferrer">Preview destination ↗</a><p class="hint">Previewing and downloading do not count as opens. SVG is scalable; PNG is at least 1,600 px.</p>${apiBase.startsWith("http:") ? '<p class="notice warning">Local test code. Do not print for production.</p>' : ""}</section></div>`;
+  view.innerHTML = `<a class="back-link" href="#/">← All links</a><div class="section-heading"><h2 id="detail-title">${esc(c.name)}</h2><span class="badge">${c.active ? "Active" : "Disabled"}</span></div><section class="panel history"><div class="section-heading"><h3>${c.opens.toLocaleString()} Link opens</h3><button id="refresh-visits">Refresh</button></div><p class="muted">Opens and notes kept for 90 days · America/New_York · “Sent to email service” means accepted by the provider, not confirmed inbox delivery.</p><ul id="visits"><li>Loading recent opens…</li></ul><button id="more-visits" hidden>Load older opens</button></section><div class="detail-grid"><section class="panel"><h3>Edit this code</h3><p class="muted">Change the destination any time. Its printed image and permanent link stay the same.</p><form id="code-form">${fields(c)}<p id="form-error" role="alert" class="error-text"></p><button type="submit" class="primary">Save changes</button></form><div class="danger-row"><button id="toggle-code" class="text-button">${c.active ? "Disable code" : "Reactivate code"}</button><button data-duplicate="${c.id}" class="text-button">Duplicate</button></div></section><section class="panel qr-panel"><p class="eyebrow">Permanent tracking link</p><p class="tracking-url">${esc(c.tracking_url)}</p><div class="actions"><button data-copy="${esc(c.tracking_url)}">Copy link</button></div><p id="destination-display" class="destination">${esc(c.destination)}</p><a id="destination-preview" href="${esc(c.destination)}" target="_blank" rel="noopener noreferrer">Preview destination ↗</a><p class="hint">Previewing the destination does not count as an open.</p><details id="optional-qr"><summary>QR code &amp; downloads</summary><div id="qr-content"></div></details>${apiBase.startsWith("http:") ? '<p class="notice warning">Local test code. Do not print for production.</p>' : ""}</section></div>`;
   wireForm(c);
-  wireColor(c);
+  const qr = $("#optional-qr");
+  function renderQr() {
+    const content = $("#qr-content");
+    if (!qr.open || content.childElementCount) return;
+    const c = currentCode;
+    content.innerHTML = `<div class="qr-image" role="img" aria-label="QR code for ${esc(c.name)}">${svg(c.tracking_url, downloadColors.get(c.id))}</div><div class="qr-color-controls"><label>Color picker<input id="qr-color" type="color" value="${downloadColors.get(c.id) || "#000000"}" aria-describedby="qr-color-hint"></label><label>Hex color<input id="qr-hex" type="text" value="${downloadColors.get(c.id) || "#000000"}" placeholder="#054080" maxlength="7" spellcheck="false" autocomplete="off" aria-describedby="qr-color-error qr-color-hint"></label></div><p id="qr-color-error" class="error-text" role="alert"></p><p id="qr-color-hint" class="hint">Dark colors scan best on white. Test your downloaded code before printing.</p><div class="actions"><button data-download="svg">Download SVG</button><button data-download="png">Download PNG</button></div><p class="hint">SVG is scalable; PNG is at least 1,600 px.</p>`;
+    wireColor(c);
+  }
+  qr.open = showQr;
+  renderQr();
+  qr.addEventListener("toggle", renderQr);
   wireVisitNotes(c.id);
   $("#toggle-code").addEventListener("click", async (event) => {
     if (
@@ -344,7 +350,7 @@ async function details(id, v) {
 }
 function showSettings() {
   const s = settings;
-  view.innerHTML = `<a href="#/" class="back-link">← All codes</a><h2>Settings</h2><section class="panel"><h3>Email alerts</h3><dl class="settings"><dt>Recipient</dt><dd>${esc(s.recipient || "Not configured")}</dd><dt>Service configuration</dt><dd>${s.email_ready ? "Ready to test" : "Setup needed"}</dd><dt>24-hour budget</dt><dd>${s.budget.day.used} / ${s.budget.day.limit} reserved</dd><dt>31-day budget</dt><dd>${s.budget.month.used} / ${s.budget.month.limit} reserved</dd><dt>Today’s logging allowance</dt><dd>${s.logging.used} / ${s.logging.limit} opens</dd></dl><p class="muted">${esc(s.readiness_note)}</p><p class="hint">${esc(s.budget.windows)} Retries extend reservations. Failed and suppressed sends may still use a reservation. The recipient is set securely on the server.</p><button id="test-email" ${s.email_ready ? "" : "disabled"}>Send test email</button><p class="hint">Sends a real email to the configured recipient. Once per five minutes; included in the email budget.</p><p id="test-result">${s.last_test ? `Last test: ${labels[s.last_test.status] || "Pending"} · ${date(s.last_test.created_at)} ${esc(reasons[s.last_test.reason] || "")}` : ""}</p><button id="refresh-settings">Refresh status</button></section><section class="panel"><h3>Recent delivery problems</h3>${s.problems.length ? `<ul>${s.problems.map((p) => `<li>${date(p.created_at)} · ${esc(reasons[p.reason] || p.reason || p.status)}</li>`).join("")}</ul>` : "<p>No recent delivery problems.</p>"}<p class="hint">Provider quotas can also be consumed by other apps on the account. No inbox tracking is enabled.</p></section>`;
+  view.innerHTML = `<a href="#/" class="back-link">← All links</a><h2>Settings</h2><section class="panel"><h3>Email alerts</h3><dl class="settings"><dt>Recipient</dt><dd>${esc(s.recipient || "Not configured")}</dd><dt>Service configuration</dt><dd>${s.email_ready ? "Ready to test" : "Setup needed"}</dd><dt>24-hour budget</dt><dd>${s.budget.day.used} / ${s.budget.day.limit} reserved</dd><dt>31-day budget</dt><dd>${s.budget.month.used} / ${s.budget.month.limit} reserved</dd><dt>Today’s logging allowance</dt><dd>${s.logging.used} / ${s.logging.limit} opens</dd></dl><p class="muted">${esc(s.readiness_note)}</p><p class="hint">${esc(s.budget.windows)} Retries extend reservations. Failed and suppressed sends may still use a reservation. The recipient is set securely on the server.</p><button id="test-email" ${s.email_ready ? "" : "disabled"}>Send test email</button><p class="hint">Sends a real email to the configured recipient. Once per five minutes; included in the email budget.</p><p id="test-result">${s.last_test ? `Last test: ${labels[s.last_test.status] || "Pending"} · ${date(s.last_test.created_at)} ${esc(reasons[s.last_test.reason] || "")}` : ""}</p><button id="refresh-settings">Refresh status</button></section><section class="panel"><h3>Recent delivery problems</h3>${s.problems.length ? `<ul>${s.problems.map((p) => `<li>${date(p.created_at)} · ${esc(reasons[p.reason] || p.reason || p.status)}</li>`).join("")}</ul>` : "<p>No recent delivery problems.</p>"}<p class="hint">Provider quotas can also be consumed by other apps on the account. No inbox tracking is enabled.</p></section>`;
   $("#test-email").addEventListener("click", (event) =>
     runButton(event.target, async () => {
       await api("/api/test-email", { method: "POST", body: "{}" });
@@ -369,18 +375,20 @@ async function route() {
     else a.removeAttribute("aria-current");
   });
   try {
-    if (path === "/new") {
+    if (path === "/new" || path === "/new-link") {
+      const withQr = path === "/new";
+      const type = withQr ? "QR code" : "tracking link";
       creatingKey = crypto.randomUUID();
-      view.innerHTML = `<a href="#/" class="back-link">← All codes</a><section class="panel new-form"><h2>New QR code</h2><p class="muted">Give your link a name. You can change its destination later.</p><form id="code-form">${fields()}<p id="form-error" role="alert" class="error-text"></p><button type="submit" class="primary">Create QR code</button></form></section>`;
-      wireForm();
+      view.innerHTML = `<a href="#/" class="back-link">← All links</a><section class="panel new-form"><h2>New ${type}</h2><p class="muted">Give your link a name. You can change its destination later.</p><form id="code-form">${fields()}<p id="form-error" role="alert" class="error-text"></p><button type="submit" class="primary">Create ${type}</button></form></section>`;
+      wireForm(null, withQr);
       view.querySelector("input").focus();
-    } else if (/^\/codes\/[\w-]{22}$/.test(path))
-      await details(path.split("/")[2], v);
+    } else if (/^\/codes\/[\w-]{22}(?:\/qr)?$/.test(path))
+      await details(path.split("/")[2], v, path.endsWith("/qr"));
     else if (path === "/settings") {
       await refreshSettings();
       if (v === version) showSettings();
     } else {
-      view.innerHTML = `<div class="list-toolbar"><label class="search-label">Find a code<input id="search" type="search" placeholder="Search names, placements, destinations…" value="${esc(search)}"></label><button id="refresh-list">Refresh</button></div><div id="codes"><p>Loading your codes…</p></div><button id="more-codes" hidden>Load more codes</button>`;
+      view.innerHTML = `<div class="list-toolbar"><label class="search-label">Find a link<input id="search" type="search" placeholder="Search names, placements, destinations…" value="${esc(search)}"></label><button id="refresh-list">Refresh</button></div><div id="codes"><p>Loading your codes…</p></div><button id="more-codes" hidden>Load more codes</button>`;
       let timer;
       $("#search").addEventListener("input", (event) => {
         search = event.target.value;
