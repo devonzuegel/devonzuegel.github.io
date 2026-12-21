@@ -11,7 +11,7 @@
   function applyAppearance() {
     const theme = appearance === 'soft' ? 'soft' : systemDark.matches ? 'black' : 'light';
     root.dataset.theme = theme;
-    themeColor.content = { light: '#f5f3ec', black: '#000000', soft: '#181b19' }[theme];
+    themeColor.content = { light: '#f5f3ec', black: '#000000', soft: '#181818' }[theme];
   }
 
   applyAppearance();
