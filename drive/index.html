@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; script-src 'unsafe-inline'">
+<title>Open in Google Drive</title>
+<p id="status">Opening Google Drive…</p>
+<noscript>Enable JavaScript to open this link.</noscript>
+<script>
+function openDrive() {
+  const match = /^#(folder|file)\/([A-Za-z0-9_-]{10,200})$/.exec(location.hash);
+  if (!match) {
+    document.getElementById('status').textContent = 'Invalid Google Drive link.';
+    return;
+  }
+  const [, type, id] = match;
+  location.replace('https://drive.google.com/' +
+    (type === 'folder' ? 'drive/folders/' + id : 'file/d/' + id + '/view'));
+}
+window.addEventListener('hashchange', openDrive);
+openDrive();
+</script>
+</html>
