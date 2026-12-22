@@ -87,6 +87,37 @@ struct Citations: View {
     }
 }
 
+private struct ReviewShimmer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var active = false
+
+    var body: some View {
+        GeometryReader { bounds in
+            let width = bounds.size.width
+            let band = min(100, width * 0.6)
+            if reduceMotion {
+                Color.white.opacity(active ? 0.28 : 0)
+            } else {
+                LinearGradient(colors: [.clear, .white.opacity(0.75), .clear],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: band)
+                    .offset(x: active ? width : -band)
+                    .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: active)
+            }
+        }
+        .clipShape(Capsule())
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task {
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+                try Task.checkCancellation()
+                active = true
+            } catch { return }
+        }
+    }
+}
+
 struct ReviewScreen: View {
     @Environment(Deck.self) private var deck
     @Environment(\.colorScheme) private var scheme
@@ -101,10 +132,20 @@ struct ReviewScreen: View {
                     Spacer()
                     if deck.needsRetry {
                         Button("Retry sync") { Task { await deck.sync() } }
-                    } else if !deck.pending.isEmpty { ProgressView().controlSize(.small) }
+                    }
                     Text("\(deck.reviewed) reviewed")
                 }.font(.subheadline).foregroundStyle(.secondary)
-                ProgressView(value: Double(deck.reviewed), total: Double(max(1,deck.reviewed + deck.queue.count)))
+                let fraction = Double(deck.reviewed) / Double(max(1, deck.reviewed + deck.queue.count))
+                ProgressView(value: fraction)
+                    .tint(.orange)
+                    .overlay(alignment: .leading) {
+                        if !deck.pending.isEmpty && !deck.needsRetry {
+                            GeometryReader { bounds in
+                                ReviewShimmer()
+                                    .frame(width: bounds.size.width * CGFloat(fraction))
+                            }
+                        }
+                    }
                 if let card = deck.queue.first {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
