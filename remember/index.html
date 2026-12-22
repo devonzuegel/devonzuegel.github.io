@@ -15,9 +15,9 @@
   <script src="/remember/appearance.js?v=2"></script>
   <link rel="preload" href="/remember/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/remember/fonts/Figtree.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/remember/styles.css?v=question-26">
+  <link rel="stylesheet" href="/remember/styles.css?v=priority-bars-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=review-1"></script>
+  <script type="module" src="/remember/app.js?v=priority-bars-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -68,11 +68,14 @@
       <section id="review" hidden aria-label="Card review">
         <article class="card" id="card">
           <div class="card-top"><span class="metadata"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h9l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.25"/></svg><span id="card-tags"></span></span>
-            <label class="metadata"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-5m6 5V9m6 11V4"/></svg><select id="card-priority" aria-label="Card priority" title="Change how often this card comes up" hidden>
-              <option value="High">High priority</option>
-              <option value="Medium">Medium priority</option>
-              <option value="Low">Low priority</option>
-            </select></label>
+            <button type="button" id="card-priority" class="metadata" title="Click to cycle priority · ⌘-click to cycle backward" hidden>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="1" y="10" width="3.5" height="5" rx="1.4"/>
+                <rect x="6.25" y="6" width="3.5" height="9" rx="1.4"/>
+                <rect x="11.5" y="1" width="3.5" height="14" rx="1.4"/>
+              </svg>
+              <span id="priority-label" aria-live="polite"></span>
+            </button>
           </div>
           <div id="review-pair" role="group" aria-label="Paired scenarios" hidden><span>Base</span><span>Upside</span></div>
           <div class="prompt-layout">

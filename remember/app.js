@@ -836,8 +836,11 @@ function updateReviewEditControls() {
   const saving = Boolean(draft?.saving);
   const priority = $('card-priority');
   priority.hidden = !card || demo || !csrf;
-  priority.disabled = busy || saving;
-  if (card) priority.value = draft?.changes.importance ?? editableValue(card, 'importance');
+  priority.disabled = busy;
+  if (card) {
+    priority.value = draft?.changes.importance ?? editableValue(card, 'importance');
+    $('priority-label').textContent = priority.value + ' priority';
+  }
   $('review-edit-open').disabled = busy || saving;
   for (const button of document.querySelectorAll('#review [data-rating]')) button.disabled = busy || saving;
 }
@@ -850,11 +853,16 @@ function reviewDraft(card) {
   return draft;
 }
 
-$('card-priority').onchange = async event => {
+const priorityCycle = ['Low', 'Medium', 'High'];
+$('card-priority').onclick = async event => {
   const card = queue[0];
-  if (!card || busy || demo || !csrf || event.target.disabled) return;
+  if (!card || busy || demo || !csrf || event.currentTarget.disabled) return;
   const draft = reviewDraft(card);
-  stageLibraryEdit(card, draft, 'importance', event.target.value);
+  const index = priorityCycle.indexOf(event.currentTarget.value);
+  const step = event.metaKey ? -1 : 1;
+  const next = priorityCycle[(index + step + priorityCycle.length) % priorityCycle.length];
+  stageLibraryEdit(card, draft, 'importance', next);
+  updateReviewEditControls();
   await saveLibraryDraft(card.id);
   updateReviewEditControls();
 };
