@@ -554,7 +554,7 @@ label.metadata { margin-left:auto; }
 #review-pair span { padding:0 0 5px; border:0; border-radius:0; }
 #review-pair [aria-current="step"] { border-bottom:2px solid var(--ember); background:transparent; }
 #card .prompt-layout,#answer-area { margin-inline:var(--pad); }
-#prompt { font-size:clamp(23px,4vw,30px); margin:38px 0; }
+#prompt { font-size:clamp(23px,4vw,26px); margin:38px 0; }
 #review-pair:not([hidden]) + .prompt-layout #prompt { margin-top:22px; }
 #answer-area { padding-bottom:24px; }
 .card-bottom { border-top:1px solid var(--line); padding-block:16px; background:color-mix(in srgb,var(--ink) 3%,transparent); border-radius:0 0 18px 18px; font-size:13px; }
