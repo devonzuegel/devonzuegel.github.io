@@ -127,7 +127,7 @@ const samples = [
   { id:'sample-3', prompt:'What is one small habit you want to remember tomorrow?', answer:'Choose something small enough to do even on a busy day. A few deliberate minutes, repeated often, can go a long way.', tags:['Practice'], next:{ again:10/1440, hard:1, good:1, easy:4 } },
 ];
 function notice(message = '') { $('notice').textContent = message; }
-function show(section) { for (const id of ['welcome','review','complete']) $(id).hidden = id !== section; }
+function show(section) { for (const id of ['welcome','queue-loading','queue-error','review','complete']) $(id).hidden = id !== section; }
 function intervalLabel(days) { return days < 1 ? `${Math.round(days*1440)} min` : `${days} ${days === 1 ? 'day' : 'days'}`; }
 function pendingReviews() {
   const reviews = [];
@@ -324,8 +324,15 @@ async function loadQueue(preserveProgress = false) {
     if (preserveProgress !== true) reviewed = 0;
     total = reviewed + queue.length; drawCard();
   } catch (error) { notice(error.message || 'Cannot reach your cards. Please try again.'); }
-  finally { setBusy(false); }
+  finally {
+    setBusy(false);
+    if (!$('queue-loading').hidden) show('queue-error');
+  }
 }
+$('queue-retry').onclick = () => {
+  show('queue-loading');
+  void loadQueue();
+};
 async function rate(rating) {
   if (busy || !revealed || !queue.length || !queue[0].answer || libraryDrafts.get(queue[0].id)?.saving) return;
   setBusy(true); notice('');
@@ -349,7 +356,7 @@ async function rate(rating) {
 async function start() {
   $('sign-in').href = `${API}/auth/login`;
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/remember/sw.js', { scope:'/remember/' }).then(r=>{ registration = r; }).catch(()=>{});
-  show('welcome');
+  show('queue-loading');
   try {
     const session = await api('/api/session'); csrf = session.csrf; pushKey = session.pushKey;
     if (demo) return;
@@ -360,7 +367,7 @@ async function start() {
 
     $('review-filters').hidden = false;
     showGroupSummary();
-    if (!session.notionReady) { notice('Your sign-in works. The Notion connection still needs to be configured.'); return; }
+    if (!session.notionReady) { show('welcome'); notice('Your sign-in works. The Notion connection still needs to be configured.'); return; }
     try {
       if (location.pathname === reviewPath && sessionStorage.getItem('returnToInbox')) {
         history.replaceState(null, '', inboxPath);
@@ -379,6 +386,7 @@ async function start() {
     void resumeLibraryEdits();
     await loadQueue();
   } catch (error) {
+    if (!demo) show('welcome');
     if (error.status === 401 && $('sign-in').hidden) {
       $('connection-note').textContent = 'GitHub sign-in still needs to be set up. You can try a sample session now.';
     } else if (error.status !== 401) {
@@ -630,7 +638,7 @@ $('groups-apply').onclick = () => {
   }
   activeGroups = selected;
   queue = [];
-  show('welcome');
+  show('queue-loading');
   $('try-demo').hidden = true;
   showGroupSummary();
   $('groups-dialog').close();
