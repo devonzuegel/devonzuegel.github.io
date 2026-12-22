@@ -19,7 +19,7 @@ function read(page:any){
   // Include content because Notion edit times can have minute precision.
   let revision=0;
   for(const c of JSON.stringify([page.last_edited_time,data]))revision=(Math.imul(revision,31)+c.charCodeAt(0))>>>0;
-  return {...data,id:page.id,state:'draft',revision};
+  return {...data,id:page.id,state:'draft',revision,addedAt:p['Original created']?.date?.start || page.created_time};
 }
 function fields(d:any){
   return {Question:{title:richPieces(d.prompt)},Answer:rich(d.answer),'Card title':rich(d.title),

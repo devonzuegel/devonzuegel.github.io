@@ -579,3 +579,7 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   #groups-summary { font-size:12px; }
   #review .session-actions { justify-content:space-between; gap:6px; }
 }
+
+.inbox-age { display:block; color:var(--muted); font-size:12px; font-weight:400; line-height:1.5; margin-top:3px; }
+.inbox-age.exact { margin:0 0 10px; }
+.draft-side button > div { min-width:0; }

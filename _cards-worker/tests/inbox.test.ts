@@ -94,7 +94,11 @@ test('Notion drafts require approval, detect stale edits and serialize retries',
    if(options.method==='PATCH')Object.assign(page.properties,JSON.parse(options.body).properties)
    return Response.json(page)
  })
+ page.created_time='2026-12-21T14:00:00Z'
+ assert.equal((await listInbox(e))[0].addedAt,page.created_time)
+ page.properties['Original created']={date:{start:'2026-12-18T12:00:00Z'}}
  const [draft]=await listInbox(e)
+ assert.equal(draft.addedAt,'2026-12-18T12:00:00Z')
  const revision=await decide(e,{id,revision:draft.revision,action:'save',answer:'Updated'})
  assert.equal((await listInbox(e))[0].answer,'Updated')
  await assert.rejects(decide(e,{id,revision:draft.revision,action:'add'}))

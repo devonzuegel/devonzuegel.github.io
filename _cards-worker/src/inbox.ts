@@ -7,7 +7,7 @@ import { isImportance } from './schedule.ts';
 
 const conflict = () => new HttpError(409,'This item changed. Refresh Inbox before continuing.');
 export async function listInbox(e:Env) {
-  const rows = await e.DB.prepare(`SELECT id,state,revision,data FROM inbox
+  const rows = await e.DB.prepare(`SELECT id,state,revision,strftime('%Y-%m-%dT%H:%M:%SZ',created) AS addedAt,data FROM inbox
     WHERE state IN ('topic','requested','draft','publishing','checked') ORDER BY created,id`).all<any>();
   const drafts=e.DRAFT_SOURCE?await pending(e):[];
   return [...drafts,...rows.results.filter(r=>!e.DRAFT_SOURCE||r.state!=='draft').map(({data,...row})=>{

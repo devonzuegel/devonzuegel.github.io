@@ -1440,6 +1440,23 @@ function append(parent,tag,label=''){
   const el=document.createElement(tag); el.textContent=label; parent.append(el); return el;
 }
 let selectedDraft, mobileEditor=false, saveActive=null;
+function refreshInboxAge(time){
+  const minutes=Math.floor((Date.now()-Date.parse(time.dateTime))/60000);
+  const [value,unit]=minutes<60?[minutes,'minute']:minutes<1440?[Math.floor(minutes/60),'hour']:[Math.floor(minutes/1440),'day'];
+  const age=minutes<1?'just now':value+' '+unit+(value===1?'':'s')+' ago';
+  time.textContent='Added '+age+(time.classList.contains('exact')?' · '+time.title:'');
+}
+function inboxAge(parent,item,exact=false){
+  if(!item.addedAt || !Number.isFinite(Date.parse(item.addedAt)))return;
+  const date=new Date(item.addedAt);
+  const time=append(parent,'time');
+  time.className=exact?'inbox-age exact':'inbox-age';
+  time.dateTime=date.toISOString();
+  time.title=date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+  refreshInboxAge(time);
+}
+setInterval(()=>document.querySelectorAll('.inbox-age').forEach(refreshInboxAge),30000);
+
 function renderSidebar(side){
   side.replaceChildren();
   const drafts=inStage('draft');
@@ -1450,7 +1467,9 @@ function renderSidebar(side){
     btn.dataset.id=row.id;
     btn.setAttribute('aria-current',String(row.id===selectedDraft));
     append(btn,'small',String(i+1).padStart(2,'0'));
-    append(btn,'span',(row.checkCard?'Fact check · ':'')+(row.title||'Untitled'));
+    const entry=append(btn,'div');
+    append(entry,'span',(row.checkCard?'Fact check · ':'')+(row.title||'Untitled'));
+    inboxAge(entry,row);
     btn.onclick=async()=>{
       if(saveActive && !await saveActive())return;
       selectedDraft=row.id;
@@ -1641,6 +1660,7 @@ function drawInbox(){
     form.className='inbox-'+item.state;
     const content=append(form,'div');
     content.className='inbox-content';
+    inboxAge(content,item,true);
     const decisions=append(form,'div');
     decisions.className='inbox-decisions';
     if(item.state==='requested'||item.state==='draft'){
