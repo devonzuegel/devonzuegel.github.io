@@ -506,16 +506,23 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   animation:queue-appear 120ms 200ms backwards;
 }
 #queue-loading svg { color:var(--ember); }
-#queue-loading g path { animation:queue-pulse 1.2s linear infinite; }
-#queue-loading g path:nth-child(2) { animation-delay:-876ms; }
-#queue-loading g path:nth-child(3) { animation-delay:-552ms; }
+#queue-loading g path {
+  animation:queue-horizon 2.4s ease-in-out 200ms infinite backwards;
+}
+#queue-loading g path:nth-child(2) { animation-name:queue-middle; }
+#queue-loading g path:nth-child(3) { animation-name:queue-bottom; }
 @keyframes queue-appear { from { opacity:0; } }
-@keyframes queue-pulse {
-  0%,100% { opacity:1; }
-  12.5%,87.5% { opacity:.76; }
-  25%,75% { opacity:.34; }
-  37.5%,62.5% { opacity:.14; }
-  50% { opacity:.12; }
+@keyframes queue-horizon {
+  0%,100% { opacity:0; }
+  14%,86% { opacity:1; }
+}
+@keyframes queue-middle {
+  0%,25%,100% { opacity:0; }
+  39%,86% { opacity:1; }
+}
+@keyframes queue-bottom {
+  0%,50%,100% { opacity:0; }
+  64%,86% { opacity:1; }
 }
 @media (prefers-reduced-motion:reduce) {
   #queue-loading, #queue-loading g path { animation:none; }
