@@ -837,6 +837,8 @@ function updateReviewEditControls() {
   const priority = $('card-priority');
   priority.hidden = !card || demo || !csrf;
   priority.disabled = busy;
+  $('issue-open').hidden = priority.hidden;
+  $('issue-open').disabled = busy || saving;
   if (card) {
     priority.value = draft?.changes.importance ?? editableValue(card, 'importance');
     $('priority-label').textContent = priority.value + ' priority';
@@ -852,6 +854,38 @@ function reviewDraft(card) {
   libraryDrafts.set(card.id, draft);
   return draft;
 }
+
+function flagIssue(card) {
+  const dialog=$('issue-dialog'), send=$('issue-send');
+  $('issue-question').textContent=card.prompt;
+  $('issue-note').value='';
+  $('issue-error').textContent='';
+  dialog.oncancel=e=>{if(send.disabled)e.preventDefault()};
+  $('issue-close').onclick=()=>dialog.close();
+  send.onclick=async()=>{
+    send.disabled=$('issue-close').disabled=true;
+    try {
+      const updated=await api('/api/card',{method:'POST',body:JSON.stringify({
+        cardId:card.id,version:card.version,tags:[...card.tags,reviewFlag],issueNote:$('issue-note').value
+      })});
+      Object.assign(card,updated);
+      const cached=libraryCards?.find(c=>c.id===card.id);
+      if(cached)Object.assign(cached,updated);
+      if(queue.some(c=>c.id===card.id)){
+        queue=queue.filter(c=>c.id!==card.id);
+        total=reviewed+queue.length;
+        drawCard();
+      }
+      dialog.close();
+      if(libraryCards)drawLibrary();
+      showLibraryToast('Card paused. Follow the fact check in Inbox → Requested.');
+      void loadInbox(false);
+    } catch(error){ $('issue-error').textContent=error.message }
+    finally { send.disabled=$('issue-close').disabled=false }
+  };
+  dialog.showModal();
+}
+$('issue-open').onclick=()=>flagIssue(queue[0]);
 
 const priorityCycle = ['Low', 'Medium', 'High'];
 $('card-priority').onclick = async event => {
@@ -1214,7 +1248,9 @@ function libraryRow(card) {
     flag.textContent = flagged ? '⚑ Needs fact check · Clear' : 'Flag for fact check';
     flag.disabled = !flagged && tags.length >= 30;
     flag.onclick = () => {
-      changeTags(flagged ? ordinaryTags : [...tags, reviewFlag]);
+      if(!flagged)return flagIssue(card);
+      if(!confirm('Resolve this issue and return the card to review?'))return;
+      changeTags(ordinaryTags);
       tagCell.querySelector('.library-flag').focus();
     };
     const add = document.createElement('button');
@@ -1414,7 +1450,7 @@ function renderSidebar(side){
     btn.dataset.id=row.id;
     btn.setAttribute('aria-current',String(row.id===selectedDraft));
     append(btn,'small',String(i+1).padStart(2,'0'));
-    append(btn,'span',row.title||'Untitled');
+    append(btn,'span',(row.checkCard?'Fact check · ':'')+(row.title||'Untitled'));
     btn.onclick=async()=>{
       if(saveActive && !await saveActive())return;
       selectedDraft=row.id;
@@ -1518,6 +1554,13 @@ function draftEditor(form,item,content,decisions,fields,meta,result,footer){
   tagsBox.onfocusout=e=>{if(!tagsBox.contains(e.relatedTarget))picker.hidden=true};
   renderTags();
 
+  if(item.checkCard){
+    const info=append(content,'section');
+    append(info,'strong','Fact check · Paused');
+    append(info,'p','Previous answer: '+item.originalAnswer);
+    append(info,'p',item.reason);
+    title.before(info);
+  }
   const notes=fields.notes;
   notes.hidden=!item.notes;
   const revise=footer.querySelector('[data-action=request]');
@@ -1604,7 +1647,7 @@ function drawInbox(){
       const status=append(decisions,'strong',item.state==='draft'?'Ready for review':item.drafting?'Drafting':'Queued');
       status.className='draft-status';
       if(item.state==='requested'){
-        const message=append(decisions,'p',item.drafting?'Creating your cards now.':'Waiting for source research on your Mac. Checked hourly while available.');
+        const message=append(decisions,'p',item.checkCard?'Paused until resolved. Findings will appear in Drafts.':item.drafting?'Creating your cards now.':'Waiting for source research on your Mac. Checked hourly while available.');
         message.className='request-progress';
       }
     }
@@ -1708,6 +1751,7 @@ function drawInbox(){
             selectedDraft=(drafts[index+1]||drafts[index-1])?.id;
           }
           if(key==='save'){item.revision++;result.textContent='Saved';return}
+          if(item.checkCard && key==='add')libraryCards=null;
           ++inboxLoad;
           if(key==='request'){item.state='requested';item.revision++;stage='requested'}
           else inboxItems=inboxItems.filter(i=>i!==item);
@@ -1725,14 +1769,16 @@ function drawInbox(){
       back.onclick=()=>{mobileEditor=false;drawInbox()};
       continue;
     }
-    if(item.state==='draft')action('add','Add to Library',true);
+    if(item.state==='draft')action('add',item.checkCard?'Update card & resume':'Add to Library',true);
     if(item.state!=='requested'){
       action('request',item.state==='topic'?'Draft cards':'Request revision',item.state==='topic');
       if(item.state==='topic')action('save','Save edits');
     }
+    if(item.checkCard && item.state==='requested')continue;
     action('skip',item.state==='requested'?'Cancel request':'Skip');
     if(fields.notes){
       const skip=footer.lastElementChild;
+      skip.hidden=!!item.checkCard;
       const updateLabel=()=>{skip.textContent=item.notes.trim()?'Skip & save feedback':'Skip'};
       form.addEventListener('input',updateLabel);
       updateLabel();

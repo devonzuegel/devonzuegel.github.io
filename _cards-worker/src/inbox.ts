@@ -1,15 +1,18 @@
+import {checkEdits} from './checks.ts';
+import {updateCard} from './groups.ts';
 import {deliver,pending,editDraft} from './drafts.ts';
 import { Env, HttpError } from './core.ts';
-import { notion, richPieces } from './notion.ts';
+import { card,reviewFlag,notion, richPieces } from './notion.ts';
 import { isImportance } from './schedule.ts';
 
 const conflict = () => new HttpError(409,'This item changed. Refresh Inbox before continuing.');
 export async function listInbox(e:Env) {
   const rows = await e.DB.prepare(`SELECT id,state,revision,data FROM inbox
-    WHERE state IN ('topic','requested','draft','publishing') ORDER BY created,id`).all<any>();
+    WHERE state IN ('topic','requested','draft','publishing','checked') ORDER BY created,id`).all<any>();
   const drafts=e.DRAFT_SOURCE?await pending(e):[];
   return [...drafts,...rows.results.filter(r=>!e.DRAFT_SOURCE||r.state!=='draft').map(({data,...row})=>{
     const {prepared,workingUntil,...visible}=JSON.parse(data);
+    if(row.state==='checked')row.state='draft';
     return {...visible,...row,drafting:row.state==='requested' && workingUntil>Date.now()};
   })];
 }
@@ -48,9 +51,29 @@ export async function decide(e:Env,input:any,ctx?:ExecutionContext) {
     });
   }
   const row=await e.DB.prepare('SELECT * FROM inbox WHERE id=? AND revision=?').bind(id,revision).first<any>();
-  if (!row || !['topic','draft','requested','publishing'].includes(row.state)) throw conflict();
+  if (!row || !['topic','draft','requested','publishing','checked'].includes(row.state)) throw conflict();
   if(e.DRAFT_SOURCE && row.state==='draft')throw conflict();
   const data=JSON.parse(row.data);
+  if(data.checkCard){
+    if(row.state!=='checked'||!['save','request','add'].includes(action))
+      throw new HttpError(409,'This card stays paused. Resolve it in Library or review the completed fact check.');
+    checkEdits(data,input);
+    const tags=draftTags(data).filter(t=>t!==reviewFlag);
+    if(action==='add'){
+      const current=card(await notion(e,'pages/'+data.checkCard));
+      if(!current.tags.includes(reviewFlag)||current.prompt!==data.originalPrompt||current.answer!==data.originalAnswer)
+        throw new HttpError(409,'The card changed. Review and resolve it in Library.');
+      await updateCard(e,{cardId:current.id,version:current.version,title:data.title,prompt:data.prompt,
+        answer:data.answer,importance:data.importance,tags}, {label:data.source,href:data.url});
+      return;
+    }
+    delete data.workingUntil;
+    const result=await e.DB.prepare("UPDATE inbox SET state=?,data=?,revision=revision+1 WHERE id=? AND revision=? AND state='checked'")
+      .bind(action==='save'?'checked':'requested',JSON.stringify(data),id,revision).run();
+    if(!result.meta.changes)throw conflict();
+    return revision+1;
+  }
+
   const change=async(state:string,page:string|null=null)=>{
     const result=await e.DB.prepare('UPDATE inbox SET state=?,data=?,revision=revision+1,page=? WHERE id=? AND revision=?')
       .bind(state,JSON.stringify(data),page,id,row.revision).run();

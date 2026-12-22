@@ -1,3 +1,4 @@
+import {queueCheck,closeChecks} from './checks.ts';
 import { isImportance } from './schedule.ts';
 import { HttpError, type Env } from './core.ts';
 import { answerParts, card, notion, reviewFlag, richPieces } from './notion.ts';
@@ -50,9 +51,11 @@ export async function updateCardTags(env: Env, input: {cardId?: unknown; version
 }
 
 export async function updateCard(env: Env, input: {
-  cardId?: unknown; version?: unknown; tags?: unknown; title?: unknown; prompt?: unknown; answer?: unknown; importance?: unknown;
-}) {
+  cardId?: unknown; version?: unknown; tags?: unknown; title?: unknown; prompt?: unknown; answer?: unknown; importance?: unknown; issueNote?: unknown;
+}, citation?:{label:string;href:string}) {
   const {cardId, version, tags} = input;
+  const note=input.issueNote??'';
+  if(typeof note!=='string'||note.length>2000)throw new HttpError(400,'Use up to 2,000 characters for your note.');
   if (typeof cardId !== 'string' || !/^[\da-f-]{36}$/i.test(cardId) || typeof version !== 'string') {
     throw new HttpError(400, 'Invalid card or version.');
   }
@@ -91,6 +94,7 @@ export async function updateCard(env: Env, input: {
   if (pending) throw new HttpError(409, 'This card has a pending review. Finish syncing before editing it.');
   if (typeof input.answer === 'string') {
     const {sources} = answerParts(page.properties?.Answer?.rich_text);
+    if(citation && !sources.some(s=>s.href===citation.href))sources.unshift(citation);
     if (sources.length) {
       const piece = (content: string, url?: string) => ({
         type:'text', text:{content, ...(url ? {link:{url}} : {})},
@@ -104,6 +108,11 @@ export async function updateCard(env: Env, input: {
     }
   }
   const updated = card(await notion(env, path, 'PATCH', {properties}));
+  if (Array.isArray(tags)) {
+    const wasFlagged=card(page).tags.includes(reviewFlag);
+    if(!wasFlagged && updated.tags.includes(reviewFlag)) await queueCheck(env,updated,note.trim());
+    if(wasFlagged && !updated.tags.includes(reviewFlag)) await closeChecks(env,updated.id);
+  }
   const keys = groupsFor(updated);
   return {...updated, groups: suggestedGroups.filter(group => keys.includes(group.key)).map(group => group.label)};
 }

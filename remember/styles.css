@@ -545,7 +545,8 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .metadata svg { flex:none; }
 .metadata:has(#card-tags:empty) { display:none; }
 #card-tags { text-align:left; font-size:13px; }
-#card-priority { margin-left:auto; min-height:32px; padding:0; border:none; background:transparent; font-size:13px; }
+#issue-open { margin-left:auto; min-height:32px; padding:0 6px; }
+#issue-open + #card-priority { margin-left:0; min-height:32px; padding:0; border:none; background:transparent; font-size:13px; }
 #card-priority:hover { color:var(--ink); }
 #card-priority[value="Low"] rect:nth-child(n+2),
 #card-priority[value="Medium"] rect:last-child { opacity:.22; }

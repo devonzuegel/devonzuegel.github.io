@@ -30,6 +30,8 @@ if(mode==='claim'){
  if(!manual && !parent && !coverage)throw Error('Include coverage')
  const gate=manual?'1':parent?"EXISTS(SELECT 1 FROM inbox WHERE id='"+parent+"' AND state='requested' AND revision="+revision+")":
  "NOT EXISTS(SELECT 1 FROM inbox WHERE id='scan-"+date+"')"
+ const check=parent && query("SELECT id FROM inbox WHERE id='"+parent+"' AND json_extract(data,'$.checkCard') IS NOT NULL").length
+ if(check && items.length!==1)throw Error('Submit a single researched correction')
  const sql=items.map((item,i)=>{
  const {title,importance,reason,outline,tag,prompt='',answer='',source,url}=item
  if(![title,reason,outline,tag,source,url,...(parent?[prompt,answer]:[])].every(s=>typeof s==='string'&&s.trim()&&s.length<=2000)
@@ -43,10 +45,14 @@ if(mode==='claim'){
      return fields
    })
  }
+ if(check){
+   const patch=literal(JSON.stringify({prompt,answer,reason,source,url,workingUntil:null}))
+   return "UPDATE inbox SET state='checked',data=json_patch(data,"+patch+"),revision=revision+1 WHERE id='"+parent+"' AND "+gate
+ }
  const id=hash(parent?parent+':'+i:title)
  return "INSERT OR IGNORE INTO inbox(id,state,data,parent) SELECT '"+id+"','"+(parent?'draft':'topic')+"',"+(parent?"json_set("+literal(JSON.stringify(data))+", '$.extraTags', json(COALESCE((SELECT json_extract(data,'$.extraTags') FROM inbox WHERE id='"+parent+"'),'[]')))":literal(JSON.stringify(data)))+","+(parent?"'"+parent+"'":"NULL")+" WHERE "+gate
  })
- if(!manual) sql.push(parent?"UPDATE inbox SET state='drafted',revision=revision+1 WHERE id='"+parent+"' AND "+gate:
+ if(!manual&&!check) sql.push(parent?"UPDATE inbox SET state='drafted',revision=revision+1 WHERE id='"+parent+"' AND "+gate:
  "INSERT OR IGNORE INTO inbox(id,state,data) VALUES('scan-"+date+"','scan',"+literal(JSON.stringify(coverage))+")")
  query(sql.join(';'))
  console.log(query("SELECT state,count(*) n FROM inbox GROUP BY state"))
