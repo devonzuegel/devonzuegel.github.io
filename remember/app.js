@@ -228,8 +228,9 @@ function drawCard(focus = false) {
   if (c.url) $('notion-link').href = c.url;
   $('answer-area').hidden = true; $('rating-area').hidden = true; $('reveal-area').hidden = false;
   $('rating-hint').textContent = demo ? '1–4 to rate · Sample reviews aren’t saved.' : '1–4 to rate · Your review is saved to Notion.';
-  $('queue-label').textContent = `${queue.length} ready to review`;
-  $('progress-label').textContent = `${reviewed} reviewed`;
+  $('review-filters').hidden = false;
+  $('groups-open').hidden = demo;
+  $('progress-label').textContent = `${reviewed} of ${total} reviewed`;
   $('progress').max = Math.max(1,total); $('progress').value = reviewed;
   for (const button of document.querySelectorAll('[data-rating]')) button.querySelector('small').textContent = intervalLabel(c.next[button.dataset.rating]);
   show('review');

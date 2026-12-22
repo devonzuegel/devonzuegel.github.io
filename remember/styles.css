@@ -169,7 +169,6 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 #group-all, #groups-options .check-label { min-height:36px; }
 #groups-options { margin:0 0 16px; overflow-wrap:anywhere; }
 #groups-options h3 { margin-bottom:4px; }
-#groups-summary { align-self:center; text-align:right; overflow-wrap:anywhere; max-width:65%; }
 .tag-input { display:block; width:100%; padding:10px; background:var(--white); border:1px solid var(--line); color:var(--ink); border-radius:6px; }
 
 .library-filters { display:grid; grid-template-columns: 2fr 1fr; gap:12px; margin-top:16px; }
@@ -533,3 +532,50 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .rich-text[aria-label=Question] { font-family:Figtree,sans-serif; }
 .library-prompt { font-weight:500; }
 .ratings button span { font-weight:600; }
+
+/* Review session */
+#main:has(#study-view:not([hidden])) { max-width:716px; }
+#review-filters { align-items:center; gap:12px; margin:10px 0 18px; }
+#groups-open { border:1px solid var(--line); border-radius:10px; padding:6px 12px; min-height:38px; }
+#groups-summary { font-size:14px; color:var(--ink); margin:0; text-align:left; overflow-wrap:anywhere; }
+#review-filters .session-meta { margin:0 0 0 auto; color:var(--ink); gap:14px; font-size:13px; white-space:nowrap; }
+#study-view:has(#review[hidden]) .session-meta { display:none; }
+#progress { margin:0; width:135px; height:4px; }
+#card { --pad:30px; padding:0; border-radius:18px; }
+.card-top,.card-bottom { padding:10px 24px; color:var(--muted); align-items:center; }
+.card-top { border-bottom:1px solid var(--line); }
+.metadata { display:flex; align-items:center; gap:6px; min-width:0; }
+.metadata svg { flex:none; }
+.metadata:has(select[hidden]),.metadata:has(#card-tags:empty) { display:none; }
+#card-tags { text-align:left; font-size:13px; }
+#card-priority { border:none; background-color:transparent; color:inherit; padding:0; font-size:13px; }
+label.metadata { margin-left:auto; }
+#review-pair { gap:20px; margin:24px var(--pad) 0; font-size:14px; }
+#review-pair span { padding:0 0 5px; border:0; border-radius:0; }
+#review-pair [aria-current="step"] { border-bottom:2px solid var(--ember); background:transparent; }
+#card .prompt-layout,#answer-area { margin-inline:var(--pad); }
+#prompt { font-size:clamp(23px,4vw,30px); margin:38px 0; }
+#review-pair:not([hidden]) + .prompt-layout #prompt { margin-top:22px; }
+#answer-area { padding-bottom:24px; }
+.card-bottom { border-top:1px solid var(--line); padding-block:16px; background:color-mix(in srgb,var(--ink) 3%,transparent); border-radius:0 0 18px 18px; font-size:13px; }
+#due-label { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+.card-links { gap:4px 18px; justify-content:flex-start; }
+.card-links .action-icon { color:inherit; text-decoration:none; }
+.card-links .action-icon:hover { color:var(--ink); }
+#reveal-area { margin:0; width:202px; }
+#reveal { min-height:44px; padding:8px; font-size:15px; }
+#review .session-actions { justify-content:flex-end; gap:22px; margin-top:6px; }
+@media(max-width:690px) {
+  #card { --pad:18px; }
+  .card-top,.card-bottom { padding:10px var(--pad); }
+  .card-bottom { flex-direction:column; gap:4px; padding-bottom:14px; }
+  #reveal-area,.card-links { width:100%; }
+  .card-links { justify-content:space-between; gap:0 6px; font-size:12px; }
+  .card-links .action-icon { gap:3px; }
+  #review-filters .session-meta { flex-direction:column; gap:5px; font-size:12px; }
+  #progress { width:100%; }
+  #groups-open,#review .session-actions .action-icon { flex-direction:row; }
+  #groups-open { padding:6px; }
+  #groups-summary { font-size:12px; }
+  #review .session-actions { justify-content:space-between; gap:6px; }
+}
