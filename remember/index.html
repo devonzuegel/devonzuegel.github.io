@@ -15,9 +15,9 @@
   <script src="/remember/appearance.js?v=2"></script>
   <link rel="preload" href="/remember/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/remember/fonts/Figtree.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/remember/styles.css?v=ray-tick-4">
+  <link rel="stylesheet" href="/remember/styles.css?v=sunweek-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=ray-tick-2"></script>
+  <script type="module" src="/remember/app.js?v=sunweek-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -156,36 +156,38 @@
       </section>
       <section id="progress-view" aria-labelledby="progress-title" hidden>
         <header class="progress-heading">
-          <div><p class="eyebrow">YOUR REVIEW HISTORY</p><h1 id="progress-title" tabindex="-1">Progress</h1></div>
-          <button id="progress-refresh" class="quiet">Refresh</button>
+          <div><h1 id="progress-title" tabindex="-1">Progress</h1></div>
+          <strong id="rays"></strong><button id="progress-refresh" class="quiet">Refresh</button>
         </header>
         <p id="progress-notice" class="fine" role="status"></p>
         <div id="progress-data" hidden>
-          <dl class="progress-metrics">
-            <div><dt>Reviews today</dt><dd id="metric-today">0</dd></div>
-            <div><dt>Last 7 days</dt><dd id="metric-week">0</dd></div>
-            <div><dt>Current streak</dt><dd id="metric-streak">0 days</dd></div>
-            <div><dt>Best streak · 90 days</dt><dd id="metric-best">0 days</dd></div>
-          </dl>
+          <section class="streak-hero">
+            <span id="safe-status"></span><h2 id="streak-title"></h2><span id="streak-info"></span>
+            <div class="progress-heading"><b id="streak-reward"></b><b id="streak-step"></b></div>
+            <div id="streak-track"></div>
+          </section>
+          <details class="streak-details"><summary>Best streak · <b id="metric-best"></b>　 Freezes · <b id="freezes"></b></summary>
+            Earn 5 Rays per review, 25 for the daily goal and 100 plus a freeze every 7 streak days. Rest days preserve your streak. The app also awards bonuses for mastery, clearing the queue and perfect sessions.
+          </details>
           <section class="panel activity-panel" aria-labelledby="activity-title">
             <div class="progress-heading">
               <h2 id="activity-title">Reviews per day</h2>
               <div class="progress-period" role="group" aria-label="Activity range">
-                <button class="quiet" data-history-days="7" aria-pressed="false">7 days</button>
-                <button class="quiet" data-history-days="30" aria-pressed="true">30 days</button>
+                <button class="quiet" data-history-days="7" aria-pressed="true">7 days</button>
+                <button class="quiet" data-history-days="30" aria-pressed="false">30 days</button>
               </div>
             </div>
             <div id="activity-chart" aria-hidden="true"></div>
             <div id="activity-dates" aria-hidden="true"></div>
-            <details class="activity-details">
+            <div id="activity-summary"></div><details class="activity-details">
               <summary>Daily counts</summary>
               <dl id="activity-counts"></dl>
             </details>
           </section>
+          <section class="garden-panel"><div class="progress-heading"><h2>Knowledge garden</h2><span id="garden-total"></span></div><dl id="garden-list"></dl><small>By scheduled interval · Flagged cards excluded</small></section>
           <section class="panel progress-ratings" aria-labelledby="ratings-title">
-            <div class="progress-heading"><h2 id="ratings-title">Recall ratings</h2><span class="fine">Last 30 days</span></div>
-            <p id="rating-summary"></p>
-            <dl id="rating-breakdown"></dl>
+            <div class="progress-heading"><h2 id="ratings-title">Recall ratings</h2><span id="rating-period" class="fine">Last 30 days</span></div>
+            <dl id="rating-breakdown"></dl><p id="rating-summary"></p>
           </section>
           <p id="progress-footnote" class="fine"></p>
         </div>

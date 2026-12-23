@@ -136,7 +136,7 @@ richField($('review-edit-answer'),'Answer');
 let csrf = '', pushKey = null, demo = false, queue = [], reviewed = 0, total = 0, busy = false, revealed = false;
 let registration;
 let syncPromise;
-let progressData, progressRequest = 0, historyDays = 30;
+let progressData, progressRequest = 0, historyDays = 7;
 const pendingPrefix = 'cards-review:';
 const groupDefaultsKey = 'sunshine-cards-default-groups';
 const initialGroup = 'auto:fundraise';
@@ -450,28 +450,139 @@ function statRow(label, value) {
   return row;
 }
 
+function distribution(id,labels,counts,colors,hints) {
+  const total = counts.reduce((a,b)=>a+b,0);
+  const strip = document.createElement('div');
+  strip.className = 'mix';
+  const rows = [];
+  labels.forEach((label,i)=>{
+    const count = counts[i];
+    if (!count && labels.length > 4) return;
+    const part = document.createElement('i');
+    part.style.background = colors[i];
+    part.style.flex = count;
+    if (count) strip.append(part);
+    const row = statRow(label,count);
+    row.style.setProperty('--dot',colors[i]);
+    const hint = document.createElement('small');
+    hint.textContent = hints?.[i] ?? Math.round(100*count/Math.max(1,total))+'%';
+    row.lastChild.append(hint);
+    rows.push(row);
+  });
+  $(id).replaceChildren(strip,...rows);
+}
+
+function drawStreak(data,cards) {
+  const history = data.history || data.days;
+  const today = history.at(-1).date;
+  const records = new Map((data.practice||[]).map(r=>[r.day,{...r}]));
+  const goal = Math.max(5,data.practice?.at(-1)?.target ?? 5);
+  const frozen = new Set();
+  for (const d of history) {
+    const record = records.get(d.date) || {target:goal,bonus:0,cleared:0,reviews:0};
+    record.reviews = Math.max(record.reviews,d.count);
+    if (!record.target && record.reviews) record.target = Math.min(goal,record.reviews);
+    records.set(d.date,record);
+  }
+  const current = records.get(today);
+  if (cards && current.reviews < goal) {
+    const date = new Intl.DateTimeFormat('sv-SE',{timeZone:data.timezone});
+    const due = cards.filter(c=>!c.due || (c.due.length===10 ? c.due : date.format(new Date(c.due)))<=today).length;
+    if (current.reviews < current.target || !current.reviews)
+      current.target = Math.min(current.target || goal,current.reviews+due);
+  }
+  let streak=0, best=0, freezes=0, rays=0;
+  for (const day of [...records.keys()].sort()) {
+    const r=records.get(day);
+    rays+=5*r.reviews+r.bonus+50*r.cleared;
+    if (!r.target) continue;
+    if (r.reviews>=r.target) {
+      streak++;
+      best=Math.max(best,streak);
+      rays+=25;
+      if (streak%7===0) { freezes++; rays+=100; }
+    } else if (day<today && streak) {
+      if (freezes) { freezes--; frozen.add(day); }
+      else streak=0;
+    }
+  }
+  for(const day of data.days) {
+    const record=records.get(day.date);
+    day.status=frozen.has(day.date)?'Freeze used':record.target===0?'Rest day':record.reviews>=record.target?'Goal met':day.date===today?'In progress':'Goal missed';
+  }
+  drawActivity();
+  const left=current.target-current.reviews, step=streak%7;
+  $('safe-status').textContent=!current.target?'Rest day':left<=0?'✓  Streak safe':left+' to go by midnight';
+  $('streak-title').textContent=streak+'-day streak';
+  $('streak-info').textContent=current.reviews+' reviewed today · Goal of '+current.target;
+  $('streak-reward').textContent=(7-step)+' more '+(step===6?'day':'days')+' to earn a freeze';
+  $('streak-step').textContent=step+' / 7';
+  $('streak-track').replaceChildren(...Array.from({length:7},(_,i)=>{
+    const segment=document.createElement('i');
+    if(i<step) segment.className='earned';
+    return segment;
+  }));
+  $('metric-best').textContent=best+(best===1?' day':' days');
+  $('freezes').textContent=freezes;
+  $('rays').textContent='✦  '+countFormat.format(rays)+' Rays';
+}
+
+async function progressGarden(data,id) {
+  const cards=[];
+  let cursor;
+  $('garden-total').textContent='Loading…';
+  $('garden-list').replaceChildren();
+  try {
+    do {
+      const page=await api('/api/library'+(cursor?'?'+new URLSearchParams({cursor}):''));
+      if(id!==progressRequest) return;
+      cards.push(...page.cards.filter(c=>!c.tags?.includes('Needs fact check')));
+      cursor=page.cursor;
+    } while(cursor);
+    const counts=[0,0,0,0,0,0];
+    for(const card of cards) counts[[1,7,30,90,180].filter(t=>card.interval>=t).length]++;
+    $('garden-total').textContent=cards.length+' cards';
+    distribution('garden-list',['Seed','Sprout','Growing','Established','Deeply rooted','Mastered'],counts,
+      ['#eacaaa','#c35b19','#966044','#588880','#8378b6','var(--ink)'],['<1d','1–6d','7–29d','30–89d','90–179d','180d+']);
+    drawStreak(data,cards);
+  } catch {
+    if(id===progressRequest) $('garden-total').textContent='Unavailable · Try Refresh';
+  }
+}
+
 function drawActivity() {
   if (!progressData) return;
   const days = progressData.days.slice(-historyDays);
-  const max = Math.max(1, ...days.map(day => day.count));
-  const bars = days.map((day, i) => {
-    const bar = document.createElement('div');
-    bar.className = 'activity-bar';
-    bar.style.height = day.count ? `${day.count / max * 100}%` : '2px';
-    bar.title = `${formatDay(day.date)} · ${countFormat.format(day.count)} ${day.count === 1 ? 'review' : 'reviews'}`;
-    if (!day.count) bar.dataset.empty = '';
-    if (i === days.length - 1) bar.dataset.today = '';
+  const max = Math.max(1,...days.map(day=>day.count));
+  const week=historyDays===7;
+  const total=week?progressData.week:progressData.month;
+  const active=days.filter(d=>d.count).length;
+  const weekday=new Intl.DateTimeFormat('en-US',{weekday:'short',timeZone:'UTC'});
+  $('activity-chart').replaceChildren(...days.map((day,i)=>{
+    const bar=document.createElement('div');
+    bar.className='activity-bar';
+    bar.style.height=day.count?day.count/max*100+'%':'2px';
+    bar.title=formatDay(day.date)+' · '+day.count+' reviews · '+day.status;
+    if (!day.count) bar.dataset.empty='';
+    if (i===days.length-1) bar.dataset.today='';
+    if (week) bar.dataset.count=day.count;
     return bar;
-  });
-  $('activity-chart').replaceChildren(...bars);
-  $('activity-dates').replaceChildren(...[formatDay(days[0].date), 'Today'].map(label => {
-    const span = document.createElement('span');
-    span.textContent = label;
-    return span;
   }));
-  $('activity-counts').replaceChildren(...days.map(day => statRow(formatDay(day.date), day.count)));
+  $('activity-dates').classList.toggle('week',week);
+  const labels=week?days.map(d=>weekday.format(new Date(d.date+'T00:00:00Z'))):[formatDay(days[0].date),'Today'];
+  labels[labels.length-1]='Today';
+  $('activity-dates').replaceChildren(...labels.map(label=>{
+    const span=document.createElement('span');span.textContent=label;return span;
+  }));
+  $('activity-counts').replaceChildren(...days.map(day=>statRow(formatDay(day.date)+" · "+day.status,day.count)));
+  $('activity-summary').textContent=total+' reviews　 ·　 '+active+(active===1?' active day':' active days')+'　 ·　 '+Math.round(total/historyDays)+' per day';
+  const weekly=week && progressData.weeklyRatings;
+  const ratings=weekly||progressData.ratingCounts;
+  $('rating-period').textContent=weekly?'Last 7 days':'Last 30 days';
+  distribution('rating-breakdown',['Again','Hard','Good','Easy'],['again','hard','good','easy'].map(k=>ratings[k]),['#c97873','#daa548','#579674','#638cbe']);
+  const rated=weekly?total:progressData.month;
+  $('rating-summary').textContent=rated?(weekly?progressData.weeklyUnique:progressData.uniqueCards)+' distinct cards · '+Math.round(100*(ratings.good+ratings.easy)/rated)+'% Good or Easy':'No reviews in this period.';
 }
-
 async function loadProgress() {
   const id = ++progressRequest;
   $('progress-refresh').disabled = true;
@@ -480,19 +591,10 @@ async function loadProgress() {
     const data = await api('/api/progress');
     if (id !== progressRequest) return;
     progressData = data;
-    $('metric-today').textContent = countFormat.format(data.today);
-    $('metric-week').textContent = countFormat.format(data.week);
-    $('metric-streak').textContent = `${data.currentStreak} ${data.currentStreak === 1 ? 'day' : 'days'}`;
-    $('metric-best').textContent = `${data.bestStreak} ${data.bestStreak === 1 ? 'day' : 'days'}`;
-    const goodOrEasy = data.ratingCounts.good + data.ratingCounts.easy;
-    $('rating-summary').textContent = data.month
-      ? `${countFormat.format(data.month)} reviews across ${countFormat.format(data.uniqueCards)} ${data.uniqueCards === 1 ? 'unique card' : 'unique cards'}. ${Math.round(100 * goodOrEasy / data.month)}% rated Good or Easy.`
-      : 'Your rating breakdown will appear after your first saved review.';
-    $('rating-breakdown').replaceChildren(...Object.entries(data.ratingCounts).map(([label, count]) =>
-      statRow(label[0].toUpperCase() + label.slice(1), count)));
-    $('progress-footnote').textContent = `Counts include reviews saved through Remember. Streaks look back 90 days. Days follow ${data.timezone.replaceAll('_', ' ')}.`;
+    drawStreak(data);
+    void progressGarden(data,id);
+    $('progress-footnote').textContent = 'Days follow '+data.timezone.replaceAll('_',' ')+'. Goals and bonuses sync from the app.';
     $('progress-notice').textContent = data.month ? '' : 'No saved reviews in the last 30 days.';
-    drawActivity();
     $('progress-data').hidden = false;
   } catch (error) {
     if (id === progressRequest) $('progress-notice').textContent = error.message || 'Could not load review history. Try refreshing.';
