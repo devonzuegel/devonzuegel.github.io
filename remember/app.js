@@ -528,8 +528,12 @@ function distribution(id,labels,counts,colors,hints) {
     const num=document.createElement('b'),hint=document.createElement('span');
     num.textContent=counts[i];hint.textContent=hints?.[i]??Math.round(100*counts[i]/Math.max(1,total))+'%';
     button.append(num,hint);
-    button.onclick=()=>{
-      if(hidden.has(i)) hidden.delete(i);else hidden.add(i);
+    button.title='Click to toggle · ⌘-click to show only '+label;
+    button.onclick=event=>{
+      if(event.metaKey){
+        hidden.clear();
+        labels.forEach((_,j)=>{ if(j!==i) hidden.add(j); });
+      } else if(hidden.has(i)) hidden.delete(i);else hidden.add(i);
       if(hidden.size===labels.length) hidden.clear();
       refresh();
     };
