@@ -453,15 +453,15 @@ function statRow(label, value) {
 const exclusions = new Map();
 function trend(id,labels,colors,values,hidden=new Set()) {
   const root=$(id), days=progressData.days.slice(-historyDays);
-  const active=labels.map((_,i)=>i).filter(i=>!hidden.has(i));
   const rows=days.map(d=>values[d.date]);
-  const peak=Math.max(1,...rows.map(row=>row?active.reduce((sum,i)=>sum+row[i],0):0));
   const plot=document.createElement('div'), readout=document.createElement('p'),axis=document.createElement('div');
   plot.className='trend-plot';
   axis.className='trend-axis';
   readout.className='trend-note';
+  readout.append(document.createElement("span"));
   const line=labels.length===1;
   if(line){
+    const peak=Math.max(1,...rows.map(row=>row[0]));
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 100 100');
     svg.setAttribute('preserveAspectRatio','none');
@@ -470,30 +470,50 @@ function trend(id,labels,colors,values,hidden=new Set()) {
     path.setAttribute('vector-effect','non-scaling-stroke');
     svg.append(path);plot.append(svg);
   }
-  days.forEach((day,i)=>{
-    const row=rows[i],bar=document.createElement('button');
+  let selected=days.length-1;
+  const bars=days.map((day,i)=>{
+    const bar=document.createElement('button');
     bar.className='trend-day';
-    if(row && !line) for(const j of active) {
+    if(rows[i] && !line) for(const color of colors) {
       const piece=document.createElement('i');
-      piece.style.background=colors[j];piece.style.height=row[j]*100/peak+'%';
+      piece.style.background=color;
       bar.append(piece);
     }
-    const note=formatDay(day.date)+' · '+(!row?'No snapshot':line?row[0]+' Rays (+'+day.earned+')':active.map(j=>labels[j]+' '+row[j]).join(' · '));
-    bar.setAttribute('aria-label',note);
     bar.onclick=bar.onfocus=bar.onmouseenter=()=>{
+      selected=i;
       plot.querySelector('.chosen')?.classList.remove('chosen');
-      bar.classList.add('chosen');readout.textContent=note;
+      bar.classList.add('chosen');
+      readout.firstChild.textContent=bar.getAttribute('aria-label');
+      readout.dataset.full=bar.dataset.full;
     };
     plot.append(bar);
+    return bar;
   });
+  function update(){
+    const all=labels.map((_,i)=>i);
+    const active=all.filter(i=>!hidden.has(i));
+    const peak=Math.max(1,...rows.map(row=>row?active.reduce((sum,i)=>sum+row[i],0):0));
+    bars.forEach((bar,i)=>{
+      const row=rows[i],day=days[i];
+      Array.from(bar.children).forEach((piece,j)=>{
+        piece.style.height=(hidden.has(j)?0:row[j]*100/peak)+'%';
+        piece.style.opacity=hidden.has(j)?'0':'1';
+      });
+      const note=indices=>formatDay(day.date)+' · '+(!row?'No snapshot':line?row[0]+' Rays (+'+day.earned+')':indices.map(j=>labels[j]+' '+row[j]).join(' · '));
+      bar.dataset.full=note(all);
+      bar.setAttribute('aria-label',note(active));
+    });
+    bars[selected].onfocus();
+  }
   for(const d of [days[0],days.at(-1)]) {
     const span=document.createElement('span');span.textContent=d===days[0]?formatDay(d.date):'Today';axis.append(span);
   }
   root.replaceChildren(plot,axis,readout);
-  plot.lastChild.onfocus();
+  update();
   if(rows.some(r=>!r)) {
     const tip=document.createElement('small');tip.textContent='Blank days have no snapshot.';root.append(tip);
   }
+  return update;
 }
 function distribution(id,labels,counts,colors,hints) {
   const hidden=exclusions.get(id)||new Set();
@@ -511,21 +531,25 @@ function distribution(id,labels,counts,colors,hints) {
     button.onclick=()=>{
       if(hidden.has(i)) hidden.delete(i);else hidden.add(i);
       if(hidden.size===labels.length) hidden.clear();
-      distribution(id,labels,counts,colors,hints);
-      $(id).children[i].focus({preventScroll:true});
+      refresh();
     };
     return button;
   });
-  if(hidden.size){
-    const reset=document.createElement('button');reset.className='quiet';reset.textContent='Show all';
-    reset.onclick=()=>{hidden.clear();distribution(id,labels,counts,colors,hints)};
-    rows.push(reset);
+  const reset=document.createElement('button');
+  reset.className='quiet trend-reset';
+  reset.disabled=!hidden.size;
+  reset.textContent='Show all';
+  reset.onclick=()=>{hidden.clear();refresh();rows[0].focus({preventScroll:true})};
+  $(id).replaceChildren(...rows,reset);
+  function refresh(){
+    rows.forEach((button,i)=>button.setAttribute('aria-pressed',String(!hidden.has(i))));
+    reset.disabled=!hidden.size;
+    update();
   }
-  $(id).replaceChildren(...rows);
   const data=progressData;
   const values=hints?{...data.garden,[data.days.at(-1).date]:counts}:
     Object.fromEntries(data.days.map(d=>[d.date,data.dailyRatings?.[d.date]??[0,0,0,0]]));
-  trend(id+'-plot',labels,colors,values,hidden);
+  const update=trend(id+'-plot',labels,colors,values,hidden);
 }
 function drawStreak(data,cards) {
   const history = data.history || data.days;

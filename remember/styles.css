@@ -658,3 +658,11 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .trend-key span {min-width:65px;text-align:right;font-size:12px;color:var(--muted)}
 .trend-key[aria-pressed=false] {opacity:.55;text-decoration:line-through}
 .trend-key:hover {text-decoration:underline}
+#progress-data .trend-note {display:grid}
+.trend-note::after {content:attr(data-full);visibility:hidden;grid-area:1/1}
+#progress-data .trend-reset:disabled {opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+ .trend-day i {transition:height .36s cubic-bezier(.22,.75,.25,1),opacity .22s ease}
+ #progress-data :is(.trend-key,.trend-reset) {transition:opacity .2s ease}
+}
+.trend-note > span {grid-area:1/1}
