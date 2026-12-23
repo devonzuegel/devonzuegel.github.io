@@ -450,28 +450,83 @@ function statRow(label, value) {
   return row;
 }
 
-function distribution(id,labels,counts,colors,hints) {
-  const total = counts.reduce((a,b)=>a+b,0);
-  const strip = document.createElement('div');
-  strip.className = 'mix';
-  const rows = [];
-  labels.forEach((label,i)=>{
-    const count = counts[i];
-    if (!count && labels.length > 4) return;
-    const part = document.createElement('i');
-    part.style.background = colors[i];
-    part.style.flex = count;
-    if (count) strip.append(part);
-    const row = statRow(label,count);
-    row.style.setProperty('--dot',colors[i]);
-    const hint = document.createElement('small');
-    hint.textContent = hints?.[i] ?? Math.round(100*count/Math.max(1,total))+'%';
-    row.lastChild.append(hint);
-    rows.push(row);
+const exclusions = new Map();
+function trend(id,labels,colors,values,hidden=new Set()) {
+  const root=$(id), days=progressData.days.slice(-historyDays);
+  const active=labels.map((_,i)=>i).filter(i=>!hidden.has(i));
+  const rows=days.map(d=>values[d.date]);
+  const peak=Math.max(1,...rows.map(row=>row?active.reduce((sum,i)=>sum+row[i],0):0));
+  const plot=document.createElement('div'), readout=document.createElement('p'),axis=document.createElement('div');
+  plot.className='trend-plot';
+  axis.className='trend-axis';
+  readout.className='trend-note';
+  const line=labels.length===1;
+  if(line){
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 100 100');
+    svg.setAttribute('preserveAspectRatio','none');
+    const path=document.createElementNS(svg.namespaceURI,'polyline');
+    path.setAttribute('points',rows.map((r,i)=>[(i+.5)*100/rows.length,99-97*r[0]/peak].join(',')).join(' '));
+    path.setAttribute('vector-effect','non-scaling-stroke');
+    svg.append(path);plot.append(svg);
+  }
+  days.forEach((day,i)=>{
+    const row=rows[i],bar=document.createElement('button');
+    bar.className='trend-day';
+    if(row && !line) for(const j of active) {
+      const piece=document.createElement('i');
+      piece.style.background=colors[j];piece.style.height=row[j]*100/peak+'%';
+      bar.append(piece);
+    }
+    const note=formatDay(day.date)+' · '+(!row?'No snapshot':line?row[0]+' Rays (+'+day.earned+')':active.map(j=>labels[j]+' '+row[j]).join(' · '));
+    bar.setAttribute('aria-label',note);
+    bar.onclick=bar.onfocus=bar.onmouseenter=()=>{
+      plot.querySelector('.chosen')?.classList.remove('chosen');
+      bar.classList.add('chosen');readout.textContent=note;
+    };
+    plot.append(bar);
   });
-  $(id).replaceChildren(strip,...rows);
+  for(const d of [days[0],days.at(-1)]) {
+    const span=document.createElement('span');span.textContent=d===days[0]?formatDay(d.date):'Today';axis.append(span);
+  }
+  root.replaceChildren(plot,axis,readout);
+  plot.lastChild.onfocus();
+  if(rows.some(r=>!r)) {
+    const tip=document.createElement('small');tip.textContent='Blank days have no snapshot.';root.append(tip);
+  }
 }
-
+function distribution(id,labels,counts,colors,hints) {
+  const hidden=exclusions.get(id)||new Set();
+  exclusions.set(id,hidden);
+  const total=counts.reduce((a,b)=>a+b,0);
+  const rows=labels.map((label,i)=>{
+    const button=document.createElement('button');
+    button.className='trend-key';
+    button.style.setProperty('--dot',colors[i]);
+    button.setAttribute('aria-pressed',String(!hidden.has(i)));
+    button.textContent=label;
+    const num=document.createElement('b'),hint=document.createElement('span');
+    num.textContent=counts[i];hint.textContent=hints?.[i]??Math.round(100*counts[i]/Math.max(1,total))+'%';
+    button.append(num,hint);
+    button.onclick=()=>{
+      if(hidden.has(i)) hidden.delete(i);else hidden.add(i);
+      if(hidden.size===labels.length) hidden.clear();
+      distribution(id,labels,counts,colors,hints);
+      $(id).children[i].focus({preventScroll:true});
+    };
+    return button;
+  });
+  if(hidden.size){
+    const reset=document.createElement('button');reset.className='quiet';reset.textContent='Show all';
+    reset.onclick=()=>{hidden.clear();distribution(id,labels,counts,colors,hints)};
+    rows.push(reset);
+  }
+  $(id).replaceChildren(...rows);
+  const data=progressData;
+  const values=hints?{...data.garden,[data.days.at(-1).date]:counts}:
+    Object.fromEntries(data.days.map(d=>[d.date,data.dailyRatings?.[d.date]??[0,0,0,0]]));
+  trend(id+'-plot',labels,colors,values,hidden);
+}
 function drawStreak(data,cards) {
   const history = data.history || data.days;
   const today = history.at(-1).date;
@@ -494,8 +549,9 @@ function drawStreak(data,cards) {
   let streak=0, best=0, freezes=0, rays=0;
   for (const day of [...records.keys()].sort()) {
     const r=records.get(day);
+    r.before=rays;
     rays+=5*r.reviews+r.bonus+50*r.cleared;
-    if (!r.target) continue;
+    if (!r.target) { r.balance=rays; continue; }
     if (r.reviews>=r.target) {
       streak++;
       best=Math.max(best,streak);
@@ -505,9 +561,11 @@ function drawStreak(data,cards) {
       if (freezes) { freezes--; frozen.add(day); }
       else streak=0;
     }
+    r.balance=rays;
   }
   for(const day of data.days) {
     const record=records.get(day.date);
+    day.balance=record.balance; day.earned=record.balance-record.before;
     day.status=frozen.has(day.date)?'Freeze used':record.target===0?'Rest day':record.reviews>=record.target?'Goal met':day.date===today?'In progress':'Goal missed';
   }
   drawActivity();
@@ -532,6 +590,7 @@ async function progressGarden(data,id) {
   let cursor;
   $('garden-total').textContent='Loading…';
   $('garden-list').replaceChildren();
+  $('garden-list-plot').replaceChildren();
   try {
     do {
       const page=await api('/api/library'+(cursor?'?'+new URLSearchParams({cursor}):''));
@@ -542,18 +601,23 @@ async function progressGarden(data,id) {
     const counts=[0,0,0,0,0,0];
     for(const card of cards) counts[[1,7,30,90,180].filter(t=>card.interval>=t).length]++;
     $('garden-total').textContent=cards.length+' cards';
-    distribution('garden-list',['Seed','Sprout','Growing','Established','Deeply rooted','Mastered'],counts,
-      ['#eacaaa','#c35b19','#966044','#588880','#8378b6','var(--ink)'],['<1d','1–6d','7–29d','30–89d','90–179d','180d+']);
+    data.stages=counts;
     drawStreak(data,cards);
   } catch {
     if(id===progressRequest) $('garden-total').textContent='Unavailable · Try Refresh';
   }
 }
-
+function drawGarden(counts){
+    distribution('garden-list',['Seed','Sprout','Growing','Established','Deeply rooted','Mastered'],counts,
+      ['#eacaaa','#c35b19','#966044','#588880','#8378b6','var(--ink)'],['<1d','1–6d','7–29d','30–89d','90–179d','180d+']);
+}
 function drawActivity() {
   if (!progressData) return;
   const days = progressData.days.slice(-historyDays);
   const max = Math.max(1,...days.map(day=>day.count));
+  if(progressData.stages) drawGarden(progressData.stages);
+  $('ray-gain').textContent='+'+days.reduce((n,d)=>n+d.earned,0)+' in '+historyDays+' days';
+  trend('ray-plot',['Total'],[],Object.fromEntries(days.map(d=>[d.date,[d.balance]])));
   const week=historyDays===7;
   const total=week?progressData.week:progressData.month;
   const active=days.filter(d=>d.count).length;

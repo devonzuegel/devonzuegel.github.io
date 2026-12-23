@@ -15,9 +15,9 @@
   <script src="/remember/appearance.js?v=2"></script>
   <link rel="preload" href="/remember/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/remember/fonts/Figtree.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/remember/styles.css?v=sunweek-2">
+  <link rel="stylesheet" href="/remember/styles.css?v=trends-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=sunweek-1"></script>
+  <script type="module" src="/remember/app.js?v=trends-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -184,11 +184,12 @@
               <dl id="activity-counts"></dl>
             </details>
           </section>
-          <section class="garden-panel"><div class="progress-heading"><h2>Knowledge garden</h2><span id="garden-total"></span></div><dl id="garden-list"></dl><small>By scheduled interval · Flagged cards excluded</small></section>
+          <section class="garden-panel"><div class="progress-heading"><h2>Knowledge garden</h2><span id="garden-total"></span></div><div id="garden-list-plot"></div><div id="garden-list"></div><small>By scheduled interval · Flagged cards excluded</small></section>
           <section class="panel progress-ratings" aria-labelledby="ratings-title">
             <div class="progress-heading"><h2 id="ratings-title">Recall ratings</h2><span id="rating-period" class="fine">Last 30 days</span></div>
-            <dl id="rating-breakdown"></dl><p id="rating-summary"></p>
+            <div id="rating-breakdown-plot"></div><div id="rating-breakdown"></div><p id="rating-summary"></p>
           </section>
+          <section style="grid-column:1/-1"><div class="progress-heading"><h2>Rays</h2><span class="fine" id="ray-gain"></span></div><div id="ray-plot"></div></section>
           <p id="progress-footnote" class="fine"></p>
         </div>
       </section>

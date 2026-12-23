@@ -643,3 +643,18 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 #progress-data #activity-counts {grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
 #progress-data .streak-hero::before {content:"";position:absolute;right:12px;top:8px;width:min(27%,110px);aspect-ratio:1;mask:url(icon.svg?v=4) center/contain no-repeat;background:var(--ember)}
 @media(max-width:400px){#progress-data .progress-heading h2{font-size:16px}#progress-refresh{padding-inline:0}#streak-title{font-size:23px}}
+
+.trend-plot {position:relative;display:flex;height:138px;margin-top:22px;background:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 33.33%)}
+.trend-plot svg {position:absolute;inset:0;width:100%;height:100%;stroke:var(--ember);stroke-width:3;fill:none;pointer-events:none}
+#progress-data .trend-day {flex:1;min-width:0;min-height:0;display:flex;flex-direction:column-reverse;align-items:center;padding:0;border:0;background:transparent;border-radius:0}
+.trend-day i {width:78%;max-width:36px}
+.trend-day i:last-child {border-radius:3px 3px 0 0}
+#progress-data .trend-day.chosen {background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.trend-axis {display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin:6px 0}
+#progress-data .trend-note {font-size:12px;line-height:1.5;margin:10px 0 0;font-variant-numeric:tabular-nums}
+#progress-data .trend-key {display:flex;width:100%;background:none;padding:8px 0;color:var(--ink);align-items:center;border:0;gap:8px;font-size:14px;font-weight:500}
+.trend-key:before {content:'';width:11px;height:11px;border-radius:3px;background:var(--dot)}
+.trend-key b {margin-left:auto}
+.trend-key span {min-width:65px;text-align:right;font-size:12px;color:var(--muted)}
+.trend-key[aria-pressed=false] {opacity:.55;text-decoration:line-through}
+.trend-key:hover {text-decoration:underline}
