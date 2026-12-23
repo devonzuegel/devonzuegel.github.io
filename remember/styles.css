@@ -20,7 +20,13 @@ button:focus-visible,a:focus-visible,select:focus-visible { outline:3px solid #a
 .top-actions { display:flex; align-items:center; gap:clamp(12px, 3vw, 24px); }
 .top-actions [aria-expanded=true] { color:var(--ink); text-decoration:underline; text-underline-offset:5px; }
 .brand { color:var(--ember); display:flex; align-items:center; gap:12px; font-size:23px; font-family:Figtree,sans-serif; font-weight:740; letter-spacing:-.028em; }
-.brand-icon { width:36px; height:36px; background:center/contain no-repeat url("./icon.svg?v=4"); }
+.brand-icon { width:36px; height:36px; }
+.brand { transition:color 180ms ease; }
+.brand:hover { text-decoration:none; }
+@media (hover:hover) {
+  .brand:hover { color:#a03b06; }
+  :root:is([data-theme="black"], [data-theme="soft"]) .brand:hover { color:#ef9558; }
+}
 .quiet { border:0; background:transparent; color:#606060; padding:10px 0; font-size:13px; }
 .quiet:hover,a:hover { color:#333333; text-decoration:underline; }
 main { max-width:650px; margin:0 auto; padding:24px 0 max(24px, env(safe-area-inset-bottom)); }

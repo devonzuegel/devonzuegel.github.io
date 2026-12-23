@@ -1,5 +1,31 @@
 import { orderReviewCards, reviewPair } from './review-pairs.js?v=1';
 
+const brandLogo = document.querySelector('.brand');
+const brandRays = brandLogo?.querySelectorAll('.brand-rays path');
+let ticking = false;
+brandLogo?.addEventListener('pointerenter', event => {
+  if (ticking || event.pointerType === 'touch' || !brandRays.length ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  ticking = true;
+  const start = performance.now();
+  function tick(now) {
+    const progress = Math.max(0, Math.min(1, (now - start) / 520));
+    const offset = 36 * progress * progress * (3 - 2 * progress);
+    brandRays.forEach(ray => {
+      // Rotate in SVG coordinates around the same pivot as the original rays.
+      const angle = Number(ray.dataset.angle ?? ray.getAttribute('transform').match(/-?\d+/)[0]);
+      ray.dataset.angle = angle;
+      const next = angle + offset;
+      ray.setAttribute('transform', `rotate(${next} 50 56.5)`);
+      ray.setAttribute('opacity', Math.max(0, Math.min(1, (90 - Math.abs(next)) / 18)));
+      if (progress === 1) ray.dataset.angle = next === 108 ? -108 : next;
+    });
+    if (progress < 1) requestAnimationFrame(tick);
+    else ticking = false;
+  }
+  requestAnimationFrame(tick);
+});
+
 const inboxPath = '/remember/inbox';
 if (location.pathname === inboxPath + '.html') history.replaceState(null, '', inboxPath);
 const libraryPath = '/remember/library';
