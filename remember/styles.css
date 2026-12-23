@@ -597,8 +597,8 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 #rays {margin-left:auto;color:var(--ember)}
 #progress-data:not([hidden]) {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;margin-top:18px}
 #progress-data > :is(section,details) {min-width:0;border-radius:20px;padding:21px;border:1px solid var(--line);margin:0;box-shadow:none;background:var(--paper)}
-#progress-data .streak-hero {grid-column:2;grid-row:1;background:url(icon.svg?v=4) right 12px top 10px / min(28%,115px) auto no-repeat,linear-gradient(115deg,#fff6ea,#ffe1bf);border:none;color:#20170f}
-:root:is([data-theme=black],[data-theme=soft]) #progress-data .streak-hero {background-image:url(icon.svg?v=4),linear-gradient(115deg,#241c17,#492a18);color:white}
+#progress-data .streak-hero {grid-column:2;grid-row:1;position:relative;background:linear-gradient(115deg,#fff6ea,#ffe1bf);border:none;color:#20170f}
+:root:is([data-theme=black],[data-theme=soft]) #progress-data .streak-hero {background-image:linear-gradient(115deg,#241c17,#492a18);color:white}
 #safe-status {background:var(--paper);font-weight:650;color:var(--ember);font-size:12px;padding:6px 10px;border-radius:25px;display:inline-block}
 #streak-title {font-size:clamp(24px,3.4vw,34px);line-height:1.1;margin:15px 0 5px;max-width:73%}
 .streak-hero .progress-heading {margin-top:24px;font-size:12px}
@@ -641,7 +641,5 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
  #progress-data .progress-heading {gap:5px}
 }
 #progress-data #activity-counts {grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
-#progress-data .streak-hero {background-image:linear-gradient(115deg,#fff6ea,#ffe1bf);position:relative}
-:root:is([data-theme=black],[data-theme=soft]) #progress-data .streak-hero {background-image:linear-gradient(115deg,#241c17,#492a18)}
 #progress-data .streak-hero::before {content:"";position:absolute;right:12px;top:8px;width:min(27%,110px);aspect-ratio:1;mask:url(icon.svg?v=4) center/contain no-repeat;background:var(--ember)}
 @media(max-width:400px){#progress-data .progress-heading h2{font-size:16px}#progress-refresh{padding-inline:0}#streak-title{font-size:23px}}
