@@ -15,9 +15,9 @@
   <script src="/remember/appearance.js?v=2"></script>
   <link rel="preload" href="/remember/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/remember/fonts/Figtree.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/remember/styles.css?v=trends-3">
+  <link rel="stylesheet" href="/remember/styles.css?v=orbit-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=soft-rays-1"></script>
+  <script type="module" src="/remember/app.js?v=orbit-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -54,19 +54,7 @@
       <div id="notice" role="status" aria-live="polite"></div>
       <div class="fine"><span id="save-status" role="status"></span> <button id="retry-save" class="quiet" hidden>Retry saves</button></div>
       <div id="queue-loading" role="status" hidden>
-        <svg width="100" height="80" viewBox="0 0 100 80" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
-          <path d="M30.2 41.5a19.8 19.8 0 0 1 39.6 0Z" fill="currentColor" stroke="none"/>
-          <path transform="rotate(-72 50 41.5)" d="M50 6v6.5" stroke-width="5.6"/>
-          <path transform="rotate(-36 50 41.5)" d="M50 6v6.5" stroke-width="5.6"/>
-          <path transform="rotate(0 50 41.5)" d="M50 6v6.5" stroke-width="5.6"/>
-          <path transform="rotate(36 50 41.5)" d="M50 6v6.5" stroke-width="5.6"/>
-          <path transform="rotate(72 50 41.5)" d="M50 6v6.5" stroke-width="5.6"/>
-          <g stroke-width="5">
-            <path d="M16 44h68"/>
-            <path d="M23 54h54"/>
-            <path d="M30.5 64h39"/>
-          </g>
-        </svg>
+        <span class="orbit-sun" aria-hidden="true"></span>
         Loading cards…
       </div>
       <div id="queue-error" hidden><button class="quiet" id="queue-retry">Try again</button></div>

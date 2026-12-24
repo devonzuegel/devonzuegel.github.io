@@ -437,21 +437,20 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .format-bar button:hover,.format-bar button[aria-pressed=true] { background:#88888840; }
 
 #inbox .request-progress { display:flex; align-items:flex-start; gap:8px; }
-.request-progress::before {
-  content:"";
+.orbit-sun, .request-progress::before {
+  display:inline-block;
   flex:none;
-  width:14px;
-  height:14px;
-  box-sizing:border-box;
-  margin-top:calc(.5lh - 7px);
-  border:2px solid var(--line);
-  border-top-color:var(--ember);
-  border-right-color:var(--ember);
-  border-radius:50%;
+  width:18px;
+  height:18px;
+  background:var(--ember);
+  mask:url(orbit.svg) center/contain no-repeat;
 }
+.request-progress::before { content:""; margin-top:calc(.5lh - 9px); }
+.orbit-inline { vertical-align:middle; margin-right:6px; }
+#queue-loading .orbit-sun { width:80px; height:80px; }
 @media (prefers-reduced-motion:no-preference) {
-  .request-progress::before { animation:request-spin 1s linear infinite; }
-  @keyframes request-spin { to { transform:rotate(1turn); } }
+  .orbit-sun, .request-progress::before { animation:sun-orbit 9s linear infinite; }
+  @keyframes sun-orbit { to { transform:rotate(1turn); } }
 }
 
 #inbox-list.draft-workspace {
@@ -507,27 +506,9 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
   font-size:14px;
   animation:queue-appear 120ms 200ms backwards;
 }
-#queue-loading svg { color:var(--ember); }
-#queue-loading g path {
-  animation:queue-horizon 3.6s ease-in-out 200ms infinite backwards;
-}
-#queue-loading g path:nth-child(2) { animation-name:queue-middle; }
-#queue-loading g path:nth-child(3) { animation-name:queue-bottom; }
 @keyframes queue-appear { from { opacity:0; } }
-@keyframes queue-horizon {
-  0%,100% { opacity:0; }
-  14%,86% { opacity:1; }
-}
-@keyframes queue-middle {
-  0%,25%,100% { opacity:0; }
-  39%,86% { opacity:1; }
-}
-@keyframes queue-bottom {
-  0%,50%,100% { opacity:0; }
-  64%,86% { opacity:1; }
-}
 @media (prefers-reduced-motion:reduce) {
-  #queue-loading, #queue-loading g path { animation:none; }
+  #queue-loading { animation:none; }
 }
 
 .library-title, .library-prompt, #inbox input.draft-title,

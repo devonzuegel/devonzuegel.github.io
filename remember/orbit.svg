@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40 -40 80 80">
+  <circle r="19.8"/>
+  <g stroke="black" stroke-width="5.6" stroke-linecap="round">
+    <path transform="rotate(0)" d="M0 -35.5v6.5"/>
+    <path transform="rotate(36)" d="M0 -35.5v6.5"/>
+    <path transform="rotate(72)" d="M0 -35.5v6.5"/>
+    <path transform="rotate(108)" d="M0 -35.5v6.5"/>
+    <path transform="rotate(144)" d="M0 -35.5v6.5"/>
+    <path transform="rotate(180)" d="M0 -35.5v6.5"/>
+    <path transform="rotate(216)" d="M0 -35.5v6.5"/>
+    <path transform="rotate(252)" d="M0 -35.5v6.5"/>
+    <path transform="rotate(288)" d="M0 -35.5v6.5"/>
+    <path transform="rotate(324)" d="M0 -35.5v6.5"/>
+  </g>
+</svg>

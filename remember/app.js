@@ -155,6 +155,12 @@ const samples = [
   { id:'sample-3', prompt:'What is one small habit you want to remember tomorrow?', answer:'Choose something small enough to do even on a busy day. A few deliberate minutes, repeated often, can go a long way.', tags:['Practice'], next:{ again:10/1440, hard:1, good:1, easy:4 } },
 ];
 function notice(message = '') { $('notice').textContent = message; }
+function loadingStatus(element, message) {
+  const sun=document.createElement('span');
+  sun.className='orbit-sun orbit-inline';
+  sun.setAttribute('aria-hidden','true');
+  element.replaceChildren(sun,message);
+}
 function show(section) { for (const id of ['welcome','queue-loading','queue-error','review','complete']) $(id).hidden = id !== section; }
 function intervalLabel(days) { return days < 1 ? `${Math.round(days*1440)} min` : `${days} ${days === 1 ? 'day' : 'days'}`; }
 function pendingReviews() {
@@ -618,7 +624,7 @@ function drawStreak(data,cards) {
 async function progressGarden(data,id) {
   const cards=[];
   let cursor;
-  $('garden-total').textContent='Loading…';
+  loadingStatus($('garden-total'),'Loading…');
   $('garden-list').replaceChildren();
   $('garden-list-plot').replaceChildren();
   try {
@@ -680,7 +686,7 @@ function drawActivity() {
 async function loadProgress() {
   const id = ++progressRequest;
   $('progress-refresh').disabled = true;
-  $('progress-notice').textContent = 'Loading review history…';
+  loadingStatus($('progress-notice'),'Loading review history…');
   try {
     const data = await api('/api/progress');
     if (id !== progressRequest) return;
@@ -743,7 +749,8 @@ $('reminder-hour').value='9';
 $('settings-open').onclick = async () => {
   $('settings').showModal(); $('settings-fields').disabled = true;
   $('groups-defaults').disabled = demo || !csrf;
-  $('settings-note').textContent = demo || !csrf ? 'Sign in to save reminders and enable notifications.' : 'Loading your preferences…';
+  if (demo || !csrf) $('settings-note').textContent = 'Sign in to save reminders and enable notifications.';
+  else loadingStatus($('settings-note'),'Loading your preferences…');
   if (demo || !csrf) return;
   try {
     const s = await api('/api/settings');
@@ -799,7 +806,7 @@ async function openGroups(defaults) {
     ? 'Choose one or more groups or tags. Your starting Review queue and Library will include cards that match any selection. Choices are saved in this browser.'
     : 'Choose any groups to review now. Cards matching any selected group are included.';
   $('groups-options').replaceChildren();
-  $('groups-status').textContent = 'Loading groups…';
+  loadingStatus($('groups-status'),'Loading groups…');
   $('groups-apply').disabled = true;
   $('groups-dialog').showModal();
   try {
@@ -1293,7 +1300,7 @@ async function loadLibrary() {
   readLibraryEdits();
   libraryLoading = true;
   $('library-refresh').disabled = true;
-  $('library-status').textContent = 'Loading cards from Notion…';
+  loadingStatus($('library-status'),'Loading cards from Notion…');
   try {
     const optionsRequest = groupOptions ? Promise.resolve(groupOptions) : api('/api/groups').catch(() => null);
     const cards = [];
@@ -1608,7 +1615,7 @@ function badge(){
 }
 async function loadInbox(display){
   const ticket=++inboxLoad;
-  if(display) inboxStatus.textContent='Loading…';
+  if(display) loadingStatus(inboxStatus,'Loading…');
   try {
     const items=await api('/api/inbox');
     if (!csrf || ticket!==inboxLoad) return;
