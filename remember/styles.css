@@ -647,3 +647,36 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
  #progress-data :is(.trend-key,.trend-reset) {transition:opacity .2s ease}
 }
 .trend-note > span {grid-area:1/1}
+
+/* Review milestones */
+#review-filters {display:block;margin:0 0 18px}
+.review-title,#review-rewards,.reward-title {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.review-title h1 {font:750 28px/1.2 Figtree,sans-serif;letter-spacing:-.04em;margin:0}
+#groups-open {max-width:70%}
+#groups-open svg {flex:none}
+#review-rewards {align-items:flex-start;margin:19px 0 6px;line-height:1.35;flex-wrap:wrap}
+#review-rewards>div:last-child {text-align:right;margin-left:auto}
+.reward-title {justify-content:flex-start;flex-wrap:wrap}
+.reward-title strong {font:700 20px/1.25 Figtree,sans-serif;letter-spacing:-.025em}
+#review-rewards small,#review-goal {font-size:12px;color:var(--muted)}
+#review-goal.safe {color:#246143}
+:root:is([data-theme=black],[data-theme=soft]) #review-goal.safe {color:#c5e6d1}
+.ray-mark,#rays:before {content:"";display:inline-block;width:19px;height:19px;mask:url(orbit.svg) center/contain no-repeat;background:var(--ember)}
+#rays:before {vertical-align:middle;margin-right:5px}
+#round-track,#review-week {display:flex;gap:4px;height:4px}
+#review-week {width:136px;margin:8px 0 5px}
+#round-track i,#review-week i {flex:1;background:var(--line);border-radius:4px}
+#round-track .earned,#review-week .earned {background:var(--ember)}
+#round-track.continuous {background:linear-gradient(to right,var(--ember) var(--done),var(--line) var(--done));border-radius:4px}
+#review-filters .session-meta {flex-direction:row;color:var(--muted);gap:4px;flex-wrap:wrap;font-size:13px}
+#progress-label {color:var(--ink)}
+#review-filters #refresh {display:inline-flex;align-items:center;flex-direction:row;justify-content:flex-end;gap:6px;min-height:44px;color:var(--muted);padding:0;font-size:12px;background:none;border:none}
+#refresh.refreshing {opacity:1}
+#refresh.refreshing svg {color:var(--ember)}
+@media(prefers-reduced-motion:no-preference){#refresh.refreshing svg {animation:sun-orbit 1s linear infinite}}
+#study-view:has(#review[hidden]) #round-track {display:none}
+@media(max-width:480px){
+ .reward-title strong {font-size:17px}
+ #review-rewards small,#review-goal {font-size:11px}
+ #review-filters .session-meta {font-size:12px}
+}

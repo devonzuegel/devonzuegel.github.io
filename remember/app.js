@@ -216,6 +216,7 @@ async function api(path, options = {}) {
 }
 function setBusy(value) {
   busy = value;
+  $('refresh').disabled=value;
   for (const el of document.querySelectorAll('#review button')) el.disabled = value;
   updateReviewEditControls();
 }
@@ -264,8 +265,12 @@ function drawCard(focus = false) {
   $('rating-hint').textContent = demo ? '1–4 to rate · Sample reviews aren’t saved.' : '1–4 to rate · Your review is saved to Notion.';
   $('review-filters').hidden = false;
   $('groups-open').hidden = demo;
-  $('progress-label').textContent = `${reviewed} of ${total} reviewed`;
-  $('progress').max = Math.max(1,total); $('progress').value = reviewed;
+  $('progress-label').textContent = `${reviewed} of ${total}`;
+  $('refresh').hidden=demo;
+  const track=$('round-track');
+  track.classList.toggle('continuous',total>24);
+  track.style.setProperty('--done',100*reviewed/Math.max(total,1)+'%');
+  drawSegments(track,total>24?0:total,reviewed);
   for (const button of document.querySelectorAll('[data-rating]')) button.querySelector('small').textContent = intervalLabel(c.next[button.dataset.rating]);
   show('review');
   if (focus) { $('prompt').focus({ preventScroll:true }); $('review').scrollIntoView({ block:'start' }); }
@@ -309,6 +314,7 @@ function syncReviews() {
   }).finally(() => {
     syncPromise = null;
     if (!$('progress-view').hidden && csrf) void loadProgress();
+    else if(csrf) void refreshRewards();
   });
   return syncPromise;
 }
@@ -341,6 +347,9 @@ function showGroupSummary() {
 async function loadQueue(preserveProgress = false) {
   if (busy) return;
   setBusy(true); notice('');
+  $('refresh').classList.add('refreshing');
+  $('review-age').textContent='Refreshing…';
+  if(!demo) void refreshRewards();
   try {
     if (demo) queue = structuredClone(samples);
     else {
@@ -357,10 +366,13 @@ async function loadQueue(preserveProgress = false) {
       } else queue = cards;
     }
     if (preserveProgress !== true) reviewed = 0;
+    queueUpdated=Date.now();
     total = reviewed + queue.length; drawCard();
   } catch (error) { notice(error.message || 'Cannot reach your cards. Please try again.'); }
   finally {
     setBusy(false);
+    $('refresh').classList.remove('refreshing');
+    updateQueueAge();
     if (!$('queue-loading').hidden) show('queue-error');
   }
 }
@@ -437,12 +449,16 @@ $('sign-in').onclick = () => {
     else sessionStorage.removeItem('returnToLibrary');
   } catch {}
 };
-$('try-demo').onclick = () => { demo = true; $('demo-banner').hidden = false; $('private-actions').hidden = true; $('progress-open').hidden = true; $('library-open').hidden = true; loadQueue(); };
+$('try-demo').onclick = () => { demo = true; $('review-rewards').hidden=true; $('demo-banner').hidden = false; $('private-actions').hidden = true; $('progress-open').hidden = true; $('library-open').hidden = true; loadQueue(); };
 $('exit-demo').onclick = () => location.reload();
 $('retry-save').onclick = () => { void syncReviews(); };
 $('reveal').onclick = reveal;
 for (const button of document.querySelectorAll('[data-rating]')) button.onclick = () => rate(button.dataset.rating);
-$('refresh').onclick = loadQueue; $('check-again').onclick = loadQueue;
+$('refresh').onclick = async () => {
+  const openCard = revealed ? queue[0]?.id : null;
+  await loadQueue(true);
+  if (openCard && queue[0]?.id === openCard) reveal(false);
+}; $('check-again').onclick = loadQueue;
 $('end').onclick = () => { if (!busy) finish(true); };
 const countFormat = new Intl.NumberFormat('en-US');
 const shortDate = new Intl.DateTimeFormat('en-US', { month:'short', day:'numeric', timeZone:'UTC' });
@@ -563,7 +579,41 @@ function distribution(id,labels,counts,colors,hints) {
     Object.fromEntries(data.days.map(d=>[d.date,data.dailyRatings?.[d.date]??[0,0,0,0]]));
   const update=trend(id+'-plot',labels,colors,values,hidden);
 }
-function drawStreak(data,cards) {
+let queueUpdated, rewardRequest=0;
+function updateQueueAge(){
+  if($('refresh').classList.contains('refreshing')) return;
+  const m=Math.floor((Date.now()-queueUpdated)/60000);
+  $('review-age').textContent=!queueUpdated?'Refresh':m<1?'Just now':'Updated '+(m<60?m+'m':m<1440?Math.floor(m/60)+'h':Math.floor(m/1440)+'d')+' ago';
+}
+setInterval(updateQueueAge,15000);
+function drawSegments(el,count,filled){
+  el.replaceChildren(...Array.from({length:count},(_,i)=>{
+    const segment=document.createElement('i');
+    if(i<filled) segment.className='earned';
+    return segment;
+  }));
+}
+async function refreshRewards(){
+  const id=++rewardRequest;
+  try{
+    const data=await api('/api/progress');
+    if(id===rewardRequest && csrf && !demo) renderRewards(practiceStats(data));
+  }catch{
+    if(id===rewardRequest) $('review-rewards').hidden=true;
+  }
+}
+function renderRewards({current,streak,rays}){
+  const step=streak%7, left=7-step;
+  $('review-streak').textContent=streak+'-day streak';
+  $('review-goal').textContent=!current.target?'Rest day':current.reviews>=current.target?'✓ Safe today':current.reviews+'/'+current.target+' today';
+  $('review-goal').classList.toggle('safe',current.target>0 && current.reviews>=current.target);
+  drawSegments($('review-week'),7,step);
+  $('review-freeze').textContent=left+(left===1?' day':' days')+' to earn a freeze';
+  $('review-rays').textContent=countFormat.format(rays)+' Rays';
+  $('review-earned').textContent='+'+countFormat.format(rays-current.before)+' today';
+  $('review-rewards').hidden=demo||!csrf;
+}
+function practiceStats(data,cards) {
   const history = data.history || data.days;
   const today = history.at(-1).date;
   const records = new Map((data.practice||[]).map(r=>[r.day,{...r}]));
@@ -604,6 +654,12 @@ function drawStreak(data,cards) {
     day.balance=record.balance; day.earned=record.balance-record.before;
     day.status=frozen.has(day.date)?'Freeze used':record.target===0?'Rest day':record.reviews>=record.target?'Goal met':day.date===today?'In progress':'Goal missed';
   }
+  return {current,streak,best,freezes,rays};
+}
+function drawStreak(data,cards){
+  const stats=practiceStats(data,cards);
+  const {current,streak,best,freezes,rays}=stats;
+  renderRewards(stats);
   drawActivity();
   const left=current.target-current.reviews, step=streak%7;
   $('safe-status').textContent=!current.target?'Rest day':left<=0?'✓  Streak safe':left+' to go by midnight';
@@ -618,7 +674,7 @@ function drawStreak(data,cards) {
   }));
   $('metric-best').textContent=best+(best===1?' day':' days');
   $('freezes').textContent=freezes;
-  $('rays').textContent='✦  '+countFormat.format(rays)+' Rays';
+  $('rays').textContent=countFormat.format(rays)+' Rays';
 }
 
 async function progressGarden(data,id) {

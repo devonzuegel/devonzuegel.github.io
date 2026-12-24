@@ -15,9 +15,9 @@
   <script src="/remember/appearance.js?v=2"></script>
   <link rel="preload" href="/remember/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/remember/fonts/Figtree.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/remember/styles.css?v=orbit-1">
+  <link rel="stylesheet" href="/remember/styles.css?v=milestones-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=orbit-1"></script>
+  <script type="module" src="/remember/app.js?v=milestones-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -48,8 +48,19 @@
     <main id="main">
       <div id="study-view">
       <div id="review-filters" class="session-actions" hidden>
+        <div class="review-title"><h1>Review</h1>
         <button id="groups-open" class="quiet action-icon" aria-label="Review groups"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M9 18h6"/></svg><span id="groups-summary" class="fine">All groups</span><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
-        <div class="session-meta"><span id="progress-label"></span><progress id="progress" value="0" max="1" aria-label="Session progress"></progress></div>
+        </div>
+        <div id="review-rewards" hidden>
+          <div><div class="reward-title"><strong id="review-streak"></strong><span id="review-goal"></span></div>
+            <div id="review-week" aria-hidden="true"></div><small id="review-freeze"></small>
+          </div>
+          <div><div class="reward-title"><span class="ray-mark" aria-hidden="true"></span><strong id="review-rays"></strong></div><small id="review-earned"></small></div>
+        </div>
+        <div class="session-meta"><div><strong id="progress-label"></strong> reviewed</div>
+          <button id="refresh" title="Refresh queue" class="quiet action-icon"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9a8.5 8.5 0 1 0 0 6M20 3v6h-6"/></svg><span id="review-age">Refresh</span></button>
+        </div>
+        <div id="round-track" aria-hidden="true"></div>
       </div>
       <div id="notice" role="status" aria-live="polite"></div>
       <div class="fine"><span id="save-status" role="status"></span> <button id="retry-save" class="quiet" hidden>Retry saves</button></div>
@@ -113,7 +124,6 @@
           <button data-rating="easy"><span>Easy</span><small></small></button>
         </div><p class="hint" id="rating-hint">1–4 to rate · Your review is saved to Notion.</p></div>
         <div class="session-actions">
-          <button id="refresh" class="quiet action-icon"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9a8.5 8.5 0 1 0 0 6M20 3v6h-6"/></svg>Refresh queue</button>
           <button id="end" class="quiet action-icon"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>Finish for now</button>
         </div>
       </section>
