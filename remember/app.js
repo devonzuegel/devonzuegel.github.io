@@ -17,7 +17,6 @@ brandLogo?.addEventListener('pointerenter', event => {
       ray.dataset.angle = angle;
       const next = angle + offset;
       ray.setAttribute('transform', `rotate(${next} 50 56.5)`);
-      ray.setAttribute('opacity', Math.max(0, Math.min(1, (90 - Math.abs(next)) / 18)));
       if (progress === 1) ray.dataset.angle = next === 108 ? -108 : next;
     });
     if (progress < 1) requestAnimationFrame(tick);
