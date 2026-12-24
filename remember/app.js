@@ -17,6 +17,9 @@ brandLogo?.addEventListener('pointerenter', event => {
       ray.dataset.angle = angle;
       const next = angle + offset;
       ray.setAttribute('transform', `rotate(${next} 50 56.5)`);
+      // Let the horizon mask finish the transition after a gentle 35% fade.
+      const edge = Math.min(1, Math.max(0, (Math.abs(next) - 78) / 12));
+      ray.setAttribute('opacity', 1 - 0.35 * edge * edge * (3 - 2 * edge));
       if (progress === 1) ray.dataset.angle = next === 108 ? -108 : next;
     });
     if (progress < 1) requestAnimationFrame(tick);
