@@ -680,3 +680,14 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
  #review-rewards small,#review-goal {font-size:11px}
  #review-filters .session-meta {font-size:12px}
 }
+
+#schedule-panel { margin:18px 0; border-block:1px solid var(--line); padding:15px 0 }
+#schedule-panel summary { cursor:pointer; font-weight:650 }
+#schedule-panel label { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:12px 0; font-size:14px }
+#schedule-panel select { width:44%; flex-shrink:0; font-size:14px }
+#schedule-panel input { width:18px; height:18px; accent-color:var(--ink) }
+#schedule-panel h3 { font-size:15px; margin:20px 0 8px }
+.schedule-days { display:grid; grid-template-columns:repeat(7,1fr); gap:3px }
+.schedule-days button { padding:9px 0; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:14px; font-size:13px }
+.schedule-days button[aria-pressed=true] { background:var(--ink); color:var(--paper) }
+#schedule-panel .wide { position:sticky; bottom:0 }

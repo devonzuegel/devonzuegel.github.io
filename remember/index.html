@@ -15,9 +15,9 @@
   <script src="/remember/appearance.js?v=2"></script>
   <link rel="preload" href="/remember/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/remember/fonts/Figtree.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/remember/styles.css?v=milestones-1">
+  <link rel="stylesheet" href="/remember/styles.css?v=schedule-1">
   <link rel="preconnect" href="https://cards-api.devonzuegel.com" crossorigin>
-  <script type="module" src="/remember/app.js?v=milestones-1"></script>
+  <script type="module" src="/remember/app.js?v=schedule-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to cards</a>
@@ -222,6 +222,7 @@
     <h3>Priority groups</h3>
     <p id="priority-summary" class="fine"></p>
     <button id="groups-defaults" class="button" disabled>Change priority groups</button>
+    <details id="schedule-panel" hidden><summary>Review schedule</summary><div id="schedule-controls"></div><p id="schedule-status" role="status"></p></details>
     <h3>Reminders</h3>
     <p>One notification on days you have cards to review.</p>
     <div class="install-note"><strong>On your iPhone</strong><p>Open this page in Safari, tap Share, then Add to Home Screen. Open Sunshine Cards from its new icon, sign in, and enable notifications below.</p></div>

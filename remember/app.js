@@ -147,6 +147,7 @@ try {
   const stored = JSON.parse(localStorage.getItem(groupDefaultsKey) || 'null');
   if (Array.isArray(stored)) defaultGroups = stored.filter(group => typeof group === 'string').slice(0, 100);
 } catch {}
+let scheduleStamp='', funOnly=false;
 let activeGroups = [...defaultGroups], groupOptions, editingDefaults, tagTarget;
 const legacyPendingKey = 'cards-pending-review';
 const samples = [
@@ -319,6 +320,7 @@ function syncReviews() {
   return syncPromise;
 }
 async function fetchReviewCards() {
+  const state=await api('/api/review-schedule');
   const params = new URLSearchParams();
   for (const group of activeGroups) params.append('group', group);
   const cards = [];
@@ -329,6 +331,9 @@ async function fetchReviewCards() {
     cards.push(...page.cards);
     after = page.cursor;
   } while (after);
+  scheduleStamp=state.revision+'-'+state.day;
+  funOnly=state.funOnly;
+  showGroupSummary();
   return orderReviewCards(cards);
 }
 function groupLabel(key) {
@@ -336,7 +341,7 @@ function groupLabel(key) {
     (key === initialGroup ? 'Esmeralda fundraise' : key.slice(key.indexOf(':') + 1));
 }
 function showGroupSummary() {
-  $('groups-summary').textContent = activeGroups.length
+  $('groups-summary').textContent = funOnly ? 'Fun only' : activeGroups.length
     ? activeGroups.map(groupLabel).join(', ')
     : 'All groups';
   $('priority-summary').textContent = defaultGroups.length
@@ -803,6 +808,8 @@ document.querySelector('.ratings').addEventListener('keydown', event => {
 for (let h=0; h<24; h++) { const option = document.createElement('option'); option.value=h; option.textContent=`${h%12 || 12}:00 ${h < 12 ? 'a.m.' : 'p.m.'}`; $('reminder-hour').append(option); }
 $('reminder-hour').value='9';
 $('settings-open').onclick = async () => {
+  $('schedule-panel').hidden=demo||!csrf;
+  if(!demo&&csrf)void editSchedule();
   $('settings').showModal(); $('settings-fields').disabled = true;
   $('groups-defaults').disabled = demo || !csrf;
   if (demo || !csrf) $('settings-note').textContent = 'Sign in to save reminders and enable notifications.';
@@ -905,7 +912,7 @@ async function openGroups(defaults) {
   } catch (error) { $('groups-status').textContent = error.message; }
 }
 
-$('groups-open').onclick = () => { void openGroups(false); };
+$('groups-open').onclick = () => { if(funOnly){ $('settings-open').click(); $('schedule-panel').open=true; } else void openGroups(false); };
 $('groups-defaults').onclick = () => { void openGroups(true); };
 $('groups-close').onclick = () => $('groups-dialog').close();
 $('groups-apply').onclick = () => {
@@ -2120,3 +2127,66 @@ $('inbox-open').onclick=event=>{
   window.scrollTo(0,0);
 };
 $('inbox-refresh').onclick=async()=>{if(!saveActive || await saveActive())await loadInbox(true)};
+
+async function editSchedule(){
+  const area=$('schedule-controls'), status=$('schedule-status');
+  area.replaceChildren();
+  status.textContent='Loading schedule…';
+  try {
+    const [state,options]=await Promise.all([api('/api/review-schedule'),api('/api/groups')]);
+    if(!$('settings').open)return;
+    const {plan,revision}=state;
+    const kinds=['Work','Fun','Miscellaneous'];
+    function add(tag,text,parent=area){
+      const el=document.createElement(tag); el.textContent=text; parent.append(el); return el;
+    }
+    status.textContent='';
+    for(const [key,title] of [['vacation','Vacation · Fun only'],['weekends','Weekends · Fun only']]){
+      const input=add('input','',add('label',title));
+      input.type='checkbox'; input.checked=plan[key]; input.onchange=()=>plan[key]=input.checked;
+    }
+    add('p','Fun only overrides priority groups and review days. Cards must be marked Fun with no Work or Miscellaneous labels. Vacation stays on until you turn it off.');
+    for(const kind of kinds){
+      add('h3',kind);
+      const row=add('div','');row.className='schedule-days';
+      const days=new Set(plan.days[kind]??(kind==='Work'?[2,3,4,5,6]:[1,2,3,4,5,6,7]));
+      for(const d of [2,3,4,5,6,7,1]){
+        const day=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d-1];
+        const btn=add('button',day.slice(0,2),row);
+        btn.setAttribute('aria-label',kind+' '+day);
+        const paint=()=>btn.setAttribute('aria-pressed',String(days.has(d)));
+        paint();btn.onclick=()=>{if(days.has(d))days.delete(d);else days.add(d);plan.days[kind]=[...days];paint()};
+      }
+    }
+    add('p','Uses your reminder time zone. All assigned categories must allow the day. Unassigned cards follow your usual filters.');
+    for(const [title,rows] of [['Groups',options.suggested],['Tags',options.tags.map(label=>({key:'tag:'+label,label}))]]){
+      add('h3',title);
+      for(const {key,label} of rows){
+        const select=add('select','',add('label',label));
+        for(const value of ['',...kinds])select.add(new Option(value||'Unassigned',value));
+        select.value=plan.labels[key]||'';
+        select.onchange=()=>{if(select.value)plan.labels[key]=select.value;else delete plan.labels[key]};
+      }
+    }
+    const save=add('button','Save schedule');save.className='button primary wide';
+    save.onclick=async()=>{
+      save.disabled=true;status.textContent='Saving…';
+      try {
+        await api('/api/review-schedule',{method:'POST',body:JSON.stringify({plan,revision})});
+        status.textContent='Schedule saved across devices.';
+        scheduleStamp=''; await checkReviewSchedule();
+      }catch(e){status.textContent=e.message}
+      finally{save.disabled=false}
+    };
+  } catch(e){status.textContent=e.message}
+}
+async function checkReviewSchedule(){
+  if(!csrf||demo||document.hidden||busy)return;
+  try{
+    const state=await api('/api/review-schedule');
+    const stamp=state.revision+'-'+state.day;
+    if(stamp!==scheduleStamp&&!busy&&csrf&&!demo)await loadQueue(true);
+  }catch{/* Retry on the next foreground check. */}
+}
+setInterval(checkReviewSchedule,30000);
+document.addEventListener('visibilitychange',checkReviewSchedule);
