@@ -691,3 +691,13 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .schedule-days button { padding:9px 0; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:14px; font-size:13px }
 .schedule-days button[aria-pressed=true] { background:var(--ink); color:var(--paper) }
 #schedule-panel .wide { position:sticky; bottom:0 }
+
+.check-paused { display:inline-block; color:var(--ember); background:color-mix(in srgb,var(--ember) 10%,transparent); padding:3px 10px; border-radius:24px; margin:0 0 16px; font-weight:600 }
+.check-compare { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:12px; margin:4px 0 16px }
+.check-compare>div { padding:16px; background:color-mix(in srgb,var(--ink) 5%,transparent); border-radius:12px; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--muted); min-width:0 }
+.check-compare>div+div { background:color-mix(in srgb,var(--ember) 10%,transparent); color:var(--ink) }
+.check-compare strong,.check-compare button { display:block; color:inherit; padding:0; background:none; border:0; font:700 12px/1.6 Figtree,sans-serif; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px }
+#inbox .draft-workspace .check-compare .rich-text { margin:0; background:transparent; min-height:3em; cursor:text }
+.check-compare>div+div:focus-within { outline:2px solid var(--ember) }
+#inbox .check-reason { font-size:14px; overflow-wrap:anywhere }
+.check-reason a { text-decoration:underline }

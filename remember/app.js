@@ -1866,11 +1866,39 @@ function draftEditor(form,item,content,decisions,fields,meta,result,footer){
   renderTags();
 
   if(item.checkCard){
-    const info=append(content,'section');
-    append(info,'strong','Fact check · Paused');
-    append(info,'p','Previous answer: '+item.originalAnswer);
-    append(info,'p',item.reason);
-    title.before(info);
+    const badge=append(content,'small','Reviews paused');
+    badge.className='check-paused';
+    title.before(badge);
+    const comparison=append(content,'div');
+    comparison.className='check-compare';
+    fields.answer.before(comparison);
+    const old=append(comparison,'div');
+    append(old,'strong','Previous answer');
+    showRich(append(old,'div'),item.originalAnswer||'Unavailable');
+    const next=append(comparison,'div');
+    const edit=append(next,'button','Proposed answer  ✎');
+    edit.type='button';
+    edit.onclick=()=>fields.answer.focus();
+    next.append(fields.answer);
+    fields.answer.setAttribute('aria-label','Proposed answer');
+    const reason=details.querySelector('p');
+    reason.replaceChildren();
+    reason.className='check-reason';
+    append(reason,'strong','What changed? ');
+    for(const part of item.reason.split(/(https:\/\/[^\s]+[\w/])/g)){
+      if(part.startsWith('https://')){
+        try{
+          const url=new URL(part);
+          const link=append(reason,'a',url.hostname.replace(/^www\./,'')+' ↗');
+          link.href=url.href;link.target='_blank';link.rel='noreferrer';
+          continue;
+        }catch{}
+      }
+      reason.append(part);
+    }
+    meta.before(reason);
+    details.querySelector('summary').textContent='Edit title & source';
+    details.querySelector('summary').after(title);
   }
   const notes=fields.notes;
   notes.hidden=!item.notes;
