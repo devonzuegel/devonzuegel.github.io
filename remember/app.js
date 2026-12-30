@@ -1760,8 +1760,13 @@ function renderSidebar(side){
     btn.setAttribute('aria-current',String(row.id===selectedDraft));
     append(btn,'small',String(i+1).padStart(2,'0'));
     const entry=append(btn,'div');
-    append(entry,'span',(row.checkCard?'Fact check · ':'')+(row.title||'Untitled'));
-    inboxAge(entry,row);
+    append(entry,'span',row.title||'Untitled');
+    if(row.checkCard){
+      const meta=append(entry,'div');
+      meta.className='fact-meta';
+      append(meta,'b','Fact check');
+      inboxAge(meta,row);
+    }else inboxAge(entry,row);
     btn.onclick=async()=>{
       if(saveActive && !await saveActive())return;
       selectedDraft=row.id;

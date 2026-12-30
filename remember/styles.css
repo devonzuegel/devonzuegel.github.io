@@ -701,3 +701,7 @@ select { display:block; width:100%; min-height:44px; background:var(--white); co
 .check-compare>div+div:focus-within { outline:2px solid var(--ember) }
 #inbox .check-reason { font-size:14px; overflow-wrap:anywhere }
 .check-reason a { text-decoration:underline }
+.draft-side .fact-meta { display:flex; align-items:center; flex-wrap:wrap; gap:4px 7px; margin-top:5px }
+.fact-meta .inbox-age { margin:0 }
+.fact-meta b { background:#ffead6; color:#923a05; padding:2px 7px; border-radius:999px; white-space:nowrap; font:700 12px/16px Figtree,sans-serif }
+:root:is([data-theme="black"],[data-theme="soft"]) .fact-meta b { background:#482a19; color:#ffbd86 }
