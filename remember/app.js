@@ -39,17 +39,52 @@ const $ = id => document.getElementById(id);
 function showRich(el, value) {
   el.replaceChildren();
   let mask=0;
-  for(const part of value.split(/([\uE000-\uE007])/)){
-    if(!part) continue;
-    if(/^[\uE000-\uE007]$/.test(part)){ mask=part.charCodeAt(0)-0xe000; continue; }
-    let parent=el;
-    for(const [bit,tag] of [[1,'b'],[2,'i'],[4,'u']]){
-      if(mask&bit) parent=parent.appendChild(document.createElement(tag));
+  function inline(target,text){
+    for(const part of text.split(/([\uE000-\uE007])/)){
+      if(!part) continue;
+      if(/^[\uE000-\uE007]$/.test(part)){ mask=part.charCodeAt(0)-0xe000; continue; }
+      let parent=target;
+      for(const [bit,tag] of [[1,'b'],[2,'i'],[4,'u']]){
+        if(mask&bit) parent=parent.appendChild(document.createElement(tag));
+      }
+      parent.append(document.createTextNode(part));
     }
-    parent.append(document.createTextNode(part));
   }
+  const marker=/^([\uE000-\uE007]*)([ \t]*[•*-][ \t]+)/;
+  const lines=value.split('\n');
+  if(!lines.some(line=>marker.test(line)))return inline(el,value);
+  let list,block,gap='';
+  for(const line of lines){
+    if(!line){gap+='\n';continue}
+    const match=line.match(marker);
+    if(match){
+      if(!list){
+        list=append(el,'ul');
+        list.className='card-bullets';
+      }
+      block=append(list,'li');
+      block.dataset.gap=gap;
+      inline(block,match[1]);
+      block.dataset.marker=match[2];
+      block.dataset.mask=mask;
+      inline(block,line.slice(match[0].length));
+    }else if(list && (gap==='\n'||/^[ \t]/.test(line))){
+      const detail=append(block,'span');
+      detail.className='bullet-detail';
+      detail.dataset.gap=gap;
+      detail.dataset.indent=line.match(/^[ \t]*/)[0];
+      inline(detail,line.slice(detail.dataset.indent.length));
+    }else{
+      list=null;
+      block=append(el,'div');
+      if(gap.length>1)block.className='card-paragraph';
+      block.dataset.gap=gap;
+      inline(block,line);
+    }
+    gap='\n';
+  }
+  if(gap.length>1)inline(block,gap.slice(1));
 }
-
 function readRich(el) {
   let result='',current=0;
   function write(text,mask){
@@ -67,7 +102,12 @@ function readRich(el) {
     if(/^(B|STRONG)$/.test(node.tagName)||s.fontWeight==='bold'||Number(s.fontWeight)>=600) mask|=1;
     if(/^(I|EM)$/.test(node.tagName)||s.fontStyle==='italic') mask|=2;
     if(node.tagName==='U'||s.textDecoration.includes('underline')) mask|=4;
-    if(node.previousSibling && /^(DIV|P)$/.test(node.tagName)) write('\n',0);
+    if(node.dataset.gap!==undefined){
+      result+=node.dataset.gap;
+      if(node.tagName==='LI')write(node.dataset.marker||'• ',Number(node.dataset.mask)||0);
+      if(node.dataset.indent)result+=node.dataset.indent;
+    }else if(node.tagName==='LI')write((result?'\n':'')+'• ',mask);
+    else if(node.previousSibling && /^(DIV|P)$/.test(node.tagName)) write('\n',0);
     node.childNodes.forEach(child=>walk(child,mask));
   }
   el.childNodes.forEach(child=>walk(child,0));
@@ -81,6 +121,10 @@ function richField(el,label){
   el.setAttribute('aria-multiline','true');
   el.setAttribute('aria-label',label);
   Object.defineProperty(el,'value',{get:()=>readRich(el),set:v=>showRich(el,v||'')});
+  el.addEventListener('blur',()=>{
+    const value=readRich(el);
+    if(el.querySelector('ul')||/^[ \t]*[•*-][ \t]+/m.test(value))showRich(el,value);
+  });
   el.onpaste=e=>{
     e.preventDefault();
     document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));
