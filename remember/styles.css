@@ -714,3 +714,6 @@ ul.card-bullets > li + li, #inbox ul.card-bullets > li + li { margin-top:.65em }
 .card-bullets li::marker { color:var(--muted); font-size:.85em }
 .card-bullets .bullet-detail { display:block; margin-top:.18em; font-size:.93em; color:var(--muted) }
 .card-paragraph:not(:first-child) { margin-top:.85em }
+.revision-header { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; margin-bottom:14px }
+.revision-header .check-paused { background:none; color:var(--muted); padding:0; margin:0 0 0 auto; font-size:12px }
+#inbox textarea.revision-note { display:block; field-sizing:content; width:100%; min-height:0; height:auto; margin:0 0 22px; padding:9px 14px; color:var(--ink); background:transparent; border:0; border-left:3px solid var(--ember); border-radius:0; line-height:1.5 }

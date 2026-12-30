@@ -1214,7 +1214,7 @@ function flagIssue(card) {
       }
       dialog.close();
       if(libraryCards)drawLibrary();
-      showLibraryToast('Card paused. Follow the fact check in Inbox → Requested.');
+      showLibraryToast('Card paused. Follow the revision request in Inbox → Requested.');
       void loadInbox(false);
     } catch(error){ $('issue-error').textContent=error.message }
     finally { send.disabled=$('issue-close').disabled=false }
@@ -1581,7 +1581,7 @@ function libraryRow(card) {
     flag.type = 'button';
     flag.className = 'quiet library-flag';
     flag.setAttribute('aria-pressed', String(flagged));
-    flag.textContent = flagged ? '⚑ Needs fact check · Clear' : 'Flag for fact check';
+    flag.textContent = flagged ? '⚑ Revision requested · Clear' : 'Request revision';
     flag.disabled = !flagged && tags.length >= 30;
     flag.onclick = () => {
       if(!flagged)return flagIssue(card);
@@ -1780,13 +1780,14 @@ function refreshInboxAge(time){
   const minutes=Math.floor((Date.now()-Date.parse(time.dateTime))/60000);
   const [value,unit]=minutes<60?[minutes,'minute']:minutes<1440?[Math.floor(minutes/60),'hour']:[Math.floor(minutes/1440),'day'];
   const age=minutes<1?'just now':value+' '+unit+(value===1?'':'s')+' ago';
-  time.textContent='Added '+age+(time.classList.contains('exact')?' · '+time.title:'');
+  time.textContent=(time.dataset.request?'Requested ':'Added ')+age+(time.classList.contains('exact')?' · '+time.title:'');
 }
 function inboxAge(parent,item,exact=false){
   if(!item.addedAt || !Number.isFinite(Date.parse(item.addedAt)))return;
   const date=new Date(item.addedAt);
   const time=append(parent,'time');
   time.className=exact?'inbox-age exact':'inbox-age';
+  if(item.checkCard)time.dataset.request="true";
   time.dateTime=date.toISOString();
   time.title=date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
   refreshInboxAge(time);
@@ -1808,7 +1809,7 @@ function renderSidebar(side){
     if(row.checkCard){
       const meta=append(entry,'div');
       meta.className='fact-meta';
-      append(meta,'b','Fact check');
+      append(meta,'b','Revision request');
       inboxAge(meta,row);
     }else inboxAge(entry,row);
     btn.onclick=async()=>{
@@ -1917,7 +1918,10 @@ function draftEditor(form,item,content,decisions,fields,meta,result,footer){
   if(item.checkCard){
     const badge=append(content,'small','Reviews paused');
     badge.className='check-paused';
-    title.before(badge);
+    content.querySelector('.revision-header').append(badge);
+    fields.notes.className='revision-note';
+    fields.notes.setAttribute('aria-label','Revision request note');
+    title.before(fields.notes);
     const comparison=append(content,'div');
     comparison.className='check-compare';
     fields.answer.before(comparison);
@@ -2029,7 +2033,13 @@ function drawInbox(){
     form.className='inbox-'+item.state;
     const content=append(form,'div');
     content.className='inbox-content';
-    inboxAge(content,item,true);
+    if(item.checkCard){
+      const header=append(content,'div');
+      header.className='fact-meta revision-header';
+      append(header,'b','Revision request');
+      inboxAge(header,item,true);
+      if(item.state==='requested' && item.notes)append(content,'blockquote',item.notes);
+    }else inboxAge(content,item,true);
     const decisions=append(form,'div');
     decisions.className='inbox-decisions';
     if(item.state==='requested'||item.state==='draft'){
@@ -2116,7 +2126,7 @@ function drawInbox(){
         fields.notes.oninput=syncNotes;
         group.oninput=syncNotes;
       }
-    } else append(decisions,'p',[item.importance,item.notes].filter(Boolean).join(' · '));
+    } else append(decisions,'p',[item.importance,item.checkCard?'':item.notes].filter(Boolean).join(' · '));
     const result=append(decisions,'p');result.setAttribute('role','status');
     const footer=append(decisions,'footer');
     function action(key,label,primary=false){
